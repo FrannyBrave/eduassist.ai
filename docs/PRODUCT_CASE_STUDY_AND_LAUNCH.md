@@ -3,7 +3,7 @@
 **Author:** Francesca Djoufack (Product Owner & AI-Native Builder)  
 **Product:** EduAssist AI — Learning Support & Quality Intelligence Platform  
 **Live Public Demo:** [https://eduassist-ai-demo.streamlit.app/](https://eduassist-ai-demo.streamlit.app/)  
-**Repository:** [github.com/FrannyBrave/ai-student-support-assistant-pm-case-study](https://github.com/FrannyBrave/ai-student-support-assistant-pm-case-study)  
+**Repository:** [github.com/FrannyBrave/eduassist.ai](https://github.com/FrannyBrave/eduassist.ai)  
 **Original Conceptual Baseline:** Preserved verbatim at [original-concept-case-study.md](./original-concept-case-study.md)
 
 > **Scope & Evidence Integrity Notice:** EduAssist AI is an independently built personal portfolio application using fictional institutional policies (*Northstar Online Learning*) and synthetic student inquiries. All benchmark metrics, test results, and UAT records come directly from committed artifacts in this repository. No real student records, customer interviews, institutional deployments, ticket deflection savings, CSAT scores, or commercial revenue are fabricated or claimed.

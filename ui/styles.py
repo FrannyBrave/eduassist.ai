@@ -6,9 +6,10 @@ import html
 import streamlit as st
 
 PALETTE = {
-    "primary": "#1D4ED8",
-    "primary_dark": "#1E3A8A",
+    "primary": "#1B365D",
+    "primary_dark": "#0F172A",
     "primary_soft": "#EFF6FF",
+    "teal": "#0F766E",
     "bg": "#F8FAFC",
     "surface": "#FFFFFF",
     "border": "#E2E8F0",
@@ -86,6 +87,24 @@ section[data-testid="stSidebar"] .stButton button:hover {
     border-color: #475569;
 }
 
+section[data-testid="stSidebar"] a {
+    color: #93C5FD !important;
+    text-decoration: none;
+}
+section[data-testid="stSidebar"] a:hover {
+    text-decoration: underline;
+}
+
+/* Prevent dropdown label truncation */
+div[data-baseweb="select"] > div {
+    min-height: 2.5rem;
+}
+div[data-baseweb="select"] span {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}
+
 /* Card surfaces */
 .edu-card {
     background: #FFFFFF;
@@ -93,29 +112,35 @@ section[data-testid="stSidebar"] .stButton button:hover {
     border-radius: 12px;
     padding: 1.15rem 1.25rem;
     margin-bottom: 0.9rem;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
 .edu-hero {
-    background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 62%, #1D4ED8 100%);
+    background: linear-gradient(135deg, #0F172A 0%, #1B365D 55%, #0F766E 100%);
     color: #FFFFFF;
     border-radius: 14px;
-    padding: 1.65rem 1.9rem;
-    margin-bottom: 1.15rem;
-    box-shadow: 0 6px 20px rgba(30, 58, 138, 0.14);
+    padding: 1.7rem 1.95rem;
+    margin-bottom: 1.2rem;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
 }
 .edu-hero h1 {
     color: #FFFFFF !important;
-    font-size: 1.7rem !important;
+    font-size: 1.72rem !important;
     font-weight: 700 !important;
-    margin: 0 0 0.35rem 0 !important;
+    margin: 0 0 0.45rem 0 !important;
     letter-spacing: -0.02em;
 }
 .edu-hero p {
-    color: #DBEAFE !important;
-    font-size: 0.97rem;
+    color: #E2E8F0 !important;
+    font-size: 0.98rem;
     margin: 0;
-    line-height: 1.5;
+    line-height: 1.55;
+    max-width: 920px;
+}
+.edu-hero .edu-pill {
+    background: rgba(255, 255, 255, 0.14);
+    color: #F8FAFC;
+    border-color: rgba(255, 255, 255, 0.28);
 }
 
 .edu-page-header {
@@ -140,32 +165,36 @@ section[data-testid="stSidebar"] .stButton button:hover {
 .edu-kpi {
     background: #FFFFFF;
     border: 1px solid #E2E8F0;
-    border-radius: 11px;
-    padding: 0.95rem 1.1rem;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-    min-height: 148px;
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    min-height: 138px;
+    height: 100%;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
 }
 .edu-kpi-label {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: #64748B;
     margin-bottom: 0.3rem;
+    white-space: normal;
 }
 .edu-kpi-value {
-    font-size: 1.6rem;
+    font-size: clamp(1.25rem, 1.8vw, 1.6rem);
     font-weight: 700;
     color: #0F172A;
-    line-height: 1.15;
+    line-height: 1.18;
+    overflow-wrap: anywhere;
 }
 .edu-kpi-sub {
     font-size: 0.78rem;
     color: #475569;
-    margin-top: 0.3rem;
+    margin-top: 0.35rem;
+    line-height: 1.35;
 }
 
 /* Status pills */
@@ -229,14 +258,14 @@ section[data-testid="stSidebar"] .stButton button:hover {
 
 /* Primary button refinement */
 div.stButton > button[kind="primary"] {
-    background-color: #1D4ED8;
-    border-color: #1D4ED8;
+    background-color: #1B365D;
+    border-color: #1B365D;
     border-radius: 8px;
     font-weight: 600;
 }
 div.stButton > button[kind="primary"]:hover {
-    background-color: #1E40AF;
-    border-color: #1E40AF;
+    background-color: #0F172A;
+    border-color: #0F172A;
 }
 div.stButton > button[kind="secondary"] {
     border-radius: 8px;

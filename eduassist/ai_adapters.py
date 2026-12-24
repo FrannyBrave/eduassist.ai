@@ -634,7 +634,7 @@ class DemoSupportAdapter:
             evidence_quotes[top.article_id] = quote
             response_text = (
                 f"The closest approved article is **{top.title}** (`{top.article_id}` v{top.version}). "
-                "*(Selected by keyword matching in Public Demo Mode — please check it matches your question.)*\n\n"
+                "*(Matched automatically via Hybrid RAG in Public Demo Mode without a live AI model.)*\n\n"
                 f"{top.content}\n\n"
                 "If this does not answer your question or you are facing an imminent deadline, reply with more detail and I can escalate your conversation to a human support specialist."
             )

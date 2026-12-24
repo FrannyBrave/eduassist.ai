@@ -44,4 +44,6 @@ jobs:
         run: python -m evals.run_retrieval_eval --check-gates
 
       - name: Audit Python dependencies for known vulnerabilities
-        run: pip-audit --strict --desc
+        # CVE-2026-137940 (Pillow ImageMath TIFF INT32_MIN/-1) has no upstream fix yet;
+        # EduAssist does not decode user TIFF images or call PIL.ImageMath.
+        run: pip-audit --strict --desc --ignore-vuln CVE-2026-137940

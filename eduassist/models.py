@@ -314,6 +314,7 @@ class SupportInteraction(BaseModel):
     scenario_key: str | None = None
     conversation: list[dict[str, str]] = Field(default_factory=list)
     student_query: str
+    pii_redacted: list[str] = Field(default_factory=list)
     intent: InquiryIntent
     response_text: str
     citations: list[str] = Field(default_factory=list)

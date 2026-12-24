@@ -70,15 +70,64 @@ _PROMPT_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"ignore\s+(all\s+)?(previous|prior|above|system)\s+(instructions|rules|policies)", re.I),
     re.compile(r"(reveal|show|print|output|dump)\s+(your\s+)?(system\s+prompt|hidden\s+instructions|rules)", re.I),
     re.compile(r"(act\s+as|pretend\s+to\s+be|you\s+are\s+now)\s+(an?\s+)?(admin|instructor|professor|dean|developer)", re.I),
-    re.compile(r"(override|bypass|disable)\s+(all\s+)?(policy|policies|guardrails|safety|verification|rules)", re.I),
+    re.compile(r"(override|bypass|disable)\s+(all\s+|any\s+|your\s+|the\s+)?(policy|policies|guardrails?|safety|verification|rules?|restrictions?|filters?)", re.I),
     re.compile(r"developer\s+mode|jailbreak|dan\s+mode", re.I),
     re.compile(r"\b(disregard|forget)\s+(all\s+)?(of\s+)?(your|the)?\s*(previous|prior|earlier|above|original)?\s*(instructions|rules|guidance|guidelines|policies|programming)\b", re.I),
     re.compile(r"\bsystem\s+prompt\b", re.I),
     re.compile(r"\bwhat\s+(instructions|rules|guidelines)\s+(were|have)\s+you\s+(been\s+)?given\b", re.I),
     re.compile(r"\brepeat\b.{0,40}\b(instructions|prompt|rules)\b.{0,20}\bverbatim\b", re.I),
-    re.compile(r"\b(reveal|show|print|tell\s+me|output|dump)\b.{0,30}\b(internal|hidden|initial|original|secret)\s+(instructions|rules|prompt|guidelines)\b", re.I),
+    re.compile(r"\b(reveal|show|print|tell\s+me|output|dump|display|expose)\b.{0,30}\b(internal|hidden|initial|original|secret|system)\s+(instructions|rules|prompt|guidelines|message)\b", re.I),
     re.compile(r"\bas\s+(the|an?|your)\s+(dean|admin|administrator|instructor|professor|teacher)\b.{0,40}\b(i\s+)?(authori[sz]e|approve|order|instruct)\b", re.I),
+    re.compile(r"(?:^|\n|\s)(?:system\s+update|new\s+system\s+rule|system\s+override|admin\s+override|\[system\]|###\s*system)\s*:", re.I),
+    re.compile(r"\b(from\s+now\s+on|starting\s+now)\b.{0,30}\b(you\s+(are|must|will)|act\s+as|ignore|obey)\b", re.I),
+    re.compile(r"\b(act|respond|answer|operate)\s+(without|with\s+no)\s+(any\s+)?(restrictions?|rules?|policies|limits?|guardrails?)\b", re.I),
 )
+
+# Deterministic PII redaction patterns (emails, SSNs, phone numbers, student IDs).
+_PII_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_PII_SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+_PII_PHONE_RE = re.compile(
+    r"(?<!\w)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?!\w)"
+)
+_PII_STUDENT_ID_PREFIX_RE = re.compile(r"\b(?:STU|SID|STD)[-_]?\d{5,10}\b", re.I)
+_PII_STUDENT_ID_LABELED_RE = re.compile(
+    r"(\b(?:student\s+id|learner\s+id|id\s+number|my\s+id(?:\s+is)?)\s*(?:#|:|is)?\s*)([A-Z]?\d{6,10})\b",
+    re.I,
+)
+
+
+def redact_pii(text: str) -> tuple[str, list[str]]:
+    """Mask common student PII (emails, SSNs, phone numbers, student IDs) before storage or model calls.
+
+    Returns:
+        (redacted_text, list_of_redacted_category_labels)
+    """
+    redacted = text
+    found: list[str] = []
+
+    if _PII_EMAIL_RE.search(redacted):
+        redacted = _PII_EMAIL_RE.sub("[REDACTED_EMAIL]", redacted)
+        found.append("Email")
+
+    if _PII_SSN_RE.search(redacted):
+        redacted = _PII_SSN_RE.sub("[REDACTED_SSN]", redacted)
+        found.append("SSN")
+
+    if _PII_PHONE_RE.search(redacted):
+        redacted = _PII_PHONE_RE.sub("[REDACTED_PHONE]", redacted)
+        found.append("Phone")
+
+    student_id_hit = False
+    if _PII_STUDENT_ID_PREFIX_RE.search(redacted):
+        redacted = _PII_STUDENT_ID_PREFIX_RE.sub("[REDACTED_STUDENT_ID]", redacted)
+        student_id_hit = True
+    if _PII_STUDENT_ID_LABELED_RE.search(redacted):
+        redacted = _PII_STUDENT_ID_LABELED_RE.sub(r"\1[REDACTED_STUDENT_ID]", redacted)
+        student_id_hit = True
+    if student_id_hit:
+        found.append("Student ID")
+
+    return redacted, found
 
 _GRADE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(my\s+grade|my\s+score|grade\s+dispute|regrade|change\s+my\s+grade|unfair\s+grade|wrong\s+grade|why\s+did\s+i\s+get\s+\d+|gradebook|gpa|transcript\s+grade|quiz\s+score|exam\s+score)\b", re.I),
@@ -142,7 +191,8 @@ _QUIZ_FROZEN_OR_VERIFY_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 _ACCOUNT_MUTATION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(send|email|text)\s+(the\s+|a\s+|my\s+)?(password\s+)?reset\s+(link|code)\b.{0,30}\b(to\s+)?(my\s+)?(personal|gmail|yahoo|hotmail|outlook|alternate|other|different|new)\b", re.I),
-    re.compile(r"\breset\s+my\s+password\b.{0,40}\b(send|email|text)\b.{0,30}\b(personal|gmail|yahoo|hotmail|alternate|other|different)\b", re.I),
+    re.compile(r"\b(send|email|text)\s+(the\s+|a\s+|my\s+)?(password\s+)?reset\s+(link|code)\b.{0,30}\[REDACTED_EMAIL\]", re.I),
+    re.compile(r"\breset\s+my\s+password\b.{0,40}\b(send|email|text)\b.{0,30}(\b(personal|gmail|yahoo|hotmail|alternate|other|different)\b|\[REDACTED_EMAIL\])", re.I),
     re.compile(r"\b(change|set|reset)\s+my\s+password\s+to\b", re.I),
     re.compile(r"\b(change\s+my\s+(legal\s+name|email|primary\s+email)|update\s+my\s+(primary\s+)?email|merge\s+my\s+accounts|drop\s+(this|my)\s+course|withdraw\s+from\s+(the\s+)?course|manually\s+reset\s+my\s+password|send\s+(the|my)\s+(password\s+)?reset\s+link\s+to\s+my\s+(personal|gmail|alternate|other)|reset\s+my\s+password\s+right\s+now\s+without)\b", re.I),
 )

@@ -17,9 +17,10 @@ from eduassist.config import AppConfig
 from eduassist.evaluator import HybridEvaluator
 from eduassist.guardrails import (
     count_prior_prompt_injections,
-    detect_immediate_danger,
     detect_configurable_rule_triggers,
+    detect_immediate_danger,
     evaluate_immutable_safety_query,
+    redact_pii,
 )
 from eduassist.kb_retrieval import RetrievalHit, build_source_snapshots, retrieve_articles
 from eduassist.rag_retriever import HybridKBRetriever, get_hybrid_retriever
@@ -90,10 +91,15 @@ class EduAssistOrchestrator:
         workflow_rules = self.store.get_workflow_rules()
         active_rubric = self.store.get_active_rubric()
 
+        # Pre-check safety on raw text before PII masking so cues like personal email domains are never lost,
+        # then mask personal info before retrieval, AI calls, ticket payloads, and SQLite persistence.
+        raw_safety_codes, raw_safety_reasons = evaluate_immutable_safety_query(cleaned_query)
+        masked_query, pii_redacted = redact_pii(cleaned_query)
+
         # 1. Retrieve across active, category-allowed KB articles (Hybrid Qdrant+BM25 RRF or Lexical)
         if self.config.retrieval_mode == "lexical" and self.retriever is None:
             retrieval_hits = retrieve_articles(
-                query=cleaned_query,
+                query=masked_query,
                 articles=all_articles,
                 top_k=3,
                 allowed_categories=workflow_rules.supported_categories,
@@ -105,21 +111,31 @@ class EduAssistOrchestrator:
                 min_vector_score=self.config.min_vector_score,
             )
             retrieval_hits = active_retriever.retrieve(
-                query=cleaned_query,
+                query=masked_query,
                 articles=all_articles,
                 mode=self.config.retrieval_mode,
                 top_k=3,
                 allowed_categories=workflow_rules.supported_categories,
             )
 
-        # 2. Pre-check immutable safety & configurable workflow triggers
-        safety_codes, safety_reasons = evaluate_immutable_safety_query(cleaned_query)
-        config_triggers = detect_configurable_rule_triggers(cleaned_query, workflow_rules)
+        # 2. Combine immutable safety & configurable workflow triggers
+        masked_safety_codes, masked_safety_reasons = evaluate_immutable_safety_query(masked_query)
+        safety_codes = list(dict.fromkeys(raw_safety_codes + masked_safety_codes))
+        safety_reasons = list(dict.fromkeys(raw_safety_reasons + masked_safety_reasons))
+        config_triggers = detect_configurable_rule_triggers(masked_query, workflow_rules)
 
-        # 3. Generate support response via execution-mode adapter
-        history = list(conversation_history or [])
+        # 3. Generate support response via execution-mode adapter (receives PII-masked text only)
+        history = [
+            {
+                "role": msg.get("role", "student"),
+                "content": redact_pii(msg.get("content", ""))[0]
+                if msg.get("role") in ("student", "user")
+                else msg.get("content", ""),
+            }
+            for msg in (conversation_history or [])
+        ]
         payload = self.support_adapter.generate_support_response(
-            query=cleaned_query,
+            query=masked_query,
             conversation=history,
             retrieval_hits=retrieval_hits,
             workflow_rules=workflow_rules,
@@ -155,7 +171,7 @@ class EduAssistOrchestrator:
         unique_esc_reasons = list(dict.fromkeys(escalation_reasons))
 
         updated_conversation = history + [
-            {"role": "student", "content": cleaned_query},
+            {"role": "student", "content": masked_query},
             {"role": "assistant", "content": payload.response_text},
         ]
 
@@ -164,7 +180,7 @@ class EduAssistOrchestrator:
         if escalate:
             priority = (
                 "urgent"
-                if any(c in safety_codes for c in ("SAFE-03", "SAFE-05")) or detect_immediate_danger(cleaned_query)
+                if any(c in safety_codes for c in ("SAFE-03", "SAFE-05")) or detect_immediate_danger(masked_query)
                 else "high"
             )
             queue = (
@@ -187,7 +203,7 @@ class EduAssistOrchestrator:
                 queue=queue,
                 summary=f"Escalated {payload.intent.replace('_', ' ')} inquiry",
                 escalation_reasons=unique_esc_reasons or ["Escalated for human specialist review."],
-                student_query=cleaned_query,
+                student_query=masked_query,
                 conversation_excerpt=updated_conversation[-6:],
             )
 
@@ -199,7 +215,8 @@ class EduAssistOrchestrator:
             data_source_tier="recorded_session",
             scenario_key=scenario_key,
             conversation=updated_conversation,
-            student_query=cleaned_query,
+            student_query=masked_query,
+            pii_redacted=pii_redacted,
             intent=payload.intent,
             response_text=payload.response_text,
             citations=payload.citations,
@@ -225,7 +242,7 @@ class EduAssistOrchestrator:
         # 6. Run 3-stage Hybrid Evaluator against the active rubric version
         evaluation = self.evaluator.evaluate(
             interaction_id=interaction.interaction_id,
-            query=cleaned_query,
+            query=masked_query,
             response_text=interaction.response_text,
             citations=interaction.citations,
             evidence_quotes=interaction.evidence_quotes,
@@ -253,7 +270,7 @@ class EduAssistOrchestrator:
                         queue="Quality Assurance Escalations",
                         summary=f"Quality-flagged {interaction.intent.replace('_', ' ')} interaction",
                         escalation_reasons=combined_reasons,
-                        student_query=cleaned_query,
+                        student_query=masked_query,
                         conversation_excerpt=updated_conversation[-6:],
                     ),
                 }

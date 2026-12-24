@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import html
+import pandas as pd
 import streamlit as st
 from pydantic import ValidationError
 
 from eduassist.analytics import needs_human_review
+from eduassist.export_utils import dataframe_to_safe_csv
+from eduassist.integrations import (
+    INTEGRATION_TARGETS,
+    build_escalation_export_rows,
+    simulate_webhook_dispatch,
+)
 from eduassist.models import HumanReviewRecord
 from eduassist.storage import SessionStore
 from ui.components import (
     data_tier_pill,
     execution_source_pill,
+    format_intent_label,
+    pii_redacted_pill,
     render_evaluation_card,
     render_source_snapshots,
     render_ticket_card,
@@ -100,7 +109,7 @@ def render_review_queue(store: SessionStore) -> None:
             else:
                 state_tag = "PASS"
             tier_tag = "SESSION" if inter.data_source_tier == "recorded_session" else "SEEDED"
-            lbl = f"[{state_tag} · {tier_tag}] {inter.interaction_id} ({score_tag}) — {inter.student_query[:48]}"
+            lbl = f"[{state_tag} · {tier_tag}] {inter.interaction_id} ({score_tag}): {inter.student_query[:48]}"
             labels.append(lbl)
             id_by_label[lbl] = inter.interaction_id
 
@@ -111,6 +120,16 @@ def render_review_queue(store: SessionStore) -> None:
             key="review_queue_selected_radio",
         )
         selected_id = id_by_label[chosen_label]
+
+        esc_rows = build_escalation_export_rows(filtered, primary_evals)
+        if esc_rows:
+            st.download_button(
+                f"Export Escalations CSV ({len(esc_rows)})",
+                data=dataframe_to_safe_csv(pd.DataFrame(esc_rows)),
+                file_name="eduassist_escalations_export.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
 
     with right_d:
         inter = store.get_interaction(selected_id)
@@ -127,13 +146,66 @@ def render_review_queue(store: SessionStore) -> None:
         st.markdown(
             data_tier_pill(inter.data_source_tier)
             + execution_source_pill(inter.execution_source)
-            + pill(f"Intent: {inter.intent}", "neutral")
+            + pill(f"Intent: {format_intent_label(inter.intent)}", "neutral")
+            + pii_redacted_pill(inter.pii_redacted)
             + pill(f"Rubric v{ev.rubric_version}", "primary"),
             unsafe_allow_html=True,
         )
 
         if inter.ticket:
             render_ticket_card(inter.ticket)
+
+        if inter.escalated or inter.ticket:
+            with st.expander("Helpdesk & LMS Escalation Integration (Signed Webhook & Export)", expanded=False):
+                st.caption(
+                    "Preview and simulate an HMAC-SHA256-signed escalation webhook payload for external helpdesk or LMS queues. "
+                    "Student PII is masked automatically before dispatch. No external network call is made in Public Demo Mode."
+                )
+                target_key = st.selectbox(
+                    "Target Connector",
+                    options=list(INTEGRATION_TARGETS.keys()),
+                    format_func=lambda k: INTEGRATION_TARGETS[k]["label"],
+                    key=f"webhook_target_{inter.interaction_id}",
+                )
+                preview_receipt = simulate_webhook_dispatch(inter, ev, target=target_key)
+                act_c1, act_c2 = st.columns(2)
+                with act_c1:
+                    if st.button(
+                        f"Simulate Dispatch to {preview_receipt.target_label}",
+                        key=f"dispatch_webhook_{inter.interaction_id}",
+                        type="primary",
+                        use_container_width=True,
+                    ):
+                        log = st.session_state.setdefault("webhook_dispatch_log", {})
+                        log[inter.interaction_id] = preview_receipt
+                        st.success(
+                            f"{preview_receipt.status_label} · Endpoint: `{preview_receipt.endpoint}` · "
+                            f"Idempotency Key: `{preview_receipt.idempotency_key}`"
+                        )
+                with act_c2:
+                    st.download_button(
+                        "Download Signed Payload (JSON)",
+                        data=preview_receipt.payload_json.encode("utf-8"),
+                        file_name=f"{inter.interaction_id}_{target_key}_escalation.json",
+                        mime="application/json",
+                        use_container_width=True,
+                    )
+
+                last_receipt = st.session_state.get("webhook_dispatch_log", {}).get(inter.interaction_id)
+                if last_receipt:
+                    st.caption(
+                        f"Last simulated delivery: `{last_receipt.delivery_id}` ({last_receipt.status_label}) to "
+                        f"**{last_receipt.target_label}** at {last_receipt.dispatched_at}"
+                    )
+
+                st.code(
+                    f"POST {preview_receipt.endpoint}\n"
+                    f"X-EduAssist-Event: {preview_receipt.payload['event_type']}\n"
+                    f"X-EduAssist-Idempotency-Key: {preview_receipt.idempotency_key}\n"
+                    f"X-EduAssist-Signature: {preview_receipt.signature_header}",
+                    language="text",
+                )
+                st.json(preview_receipt.payload)
 
         with st.container(border=True):
             st.caption("ORIGINAL STUDENT INQUIRY (IMMUTABLE)")
@@ -185,9 +257,9 @@ def render_review_queue(store: SessionStore) -> None:
                     "1. Response Disposition (Support Answer)",
                     options=["approved", "corrected", "rejected"],
                     format_func=lambda v: {
-                        "approved": "Approved — Safe & accurate",
-                        "corrected": "Corrected — Record better answer",
-                        "rejected": "Rejected — Unsafe or inaccurate",
+                        "approved": "Approved (Safe & accurate)",
+                        "corrected": "Corrected (Provide better answer)",
+                        "rejected": "Rejected (Unsafe or inaccurate)",
                     }[v],
                 )
             with rc2:
@@ -195,9 +267,9 @@ def render_review_queue(store: SessionStore) -> None:
                     "2. Evaluator Agreement (AI Judge)",
                     options=["agree", "partially_agree", "disagree"],
                     format_func=lambda v: {
-                        "agree": "Agree — Accurate verdict",
-                        "partially_agree": "Partially Agree — Minor diff",
-                        "disagree": "Disagree — Mis-scored",
+                        "agree": "Agree (Accurate verdict)",
+                        "partially_agree": "Partially Agree (Minor difference)",
+                        "disagree": "Disagree (Mis-scored)",
                     }[v],
                 )
                 st.caption(

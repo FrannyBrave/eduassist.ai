@@ -48,7 +48,7 @@ def _bootstrap_session() -> tuple[SessionStore, EduAssistOrchestrator]:
 
 def main() -> None:
     st.set_page_config(
-        page_title="EduAssist AI — Learning Support & Quality Intelligence",
+        page_title="EduAssist AI | Learning Support & Quality Intelligence",
         page_icon="🎓",
         layout="wide",
         initial_sidebar_state="expanded",
@@ -119,8 +119,8 @@ def main() -> None:
                 <div style="color:{mode_color}; font-weight:600;">● {mode_text}</div>
                 <div style="color:#94A3B8; margin-top:0.55rem; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Retrieval Engine</div>
                 <div style="color:#CBD5E1;">{retrieval_label}</div>
-                <div style="color:#94A3B8; margin-top:0.55rem; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Session Isolation</div>
-                <div style="color:#CBD5E1;">ID: <code>{st.session_state['session_id']}</code></div>
+                <div style="color:#94A3B8; margin-top:0.55rem; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Workspace Privacy</div>
+                <div style="color:#CBD5E1;">Isolated per visitor · PII auto-masked</div>
                 <div style="color:#94A3B8; margin-top:0.55rem; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Active Rubric</div>
                 <div style="color:#CBD5E1;">v{store.get_active_rubric().version} (Pass ≥ {store.get_active_rubric().passing_threshold:.0f})</div>
             </div>
@@ -129,19 +129,29 @@ def main() -> None:
         )
 
         st.write("")
-        if st.button("Reset Isolated Session", use_container_width=True):
+        if st.button("Reset Demo Session", use_container_width=True):
             st.session_state["session_id"] = f"web_{uuid4().hex[:12]}"
             st.session_state["chat_messages"] = []
+            st.session_state["chat_is_scenario_thread"] = False
+            st.session_state.pop("custom_thread_notice", None)
             st.session_state["latest_interaction_id"] = None
             st.session_state["latest_eval_id"] = None
             st.session_state.pop("rubric_draft_source_ver", None)
             st.session_state.pop("opp_prefill", None)
+            st.session_state.pop("webhook_dispatch_log", None)
             st.rerun()
 
+        st.markdown("---")
+        st.markdown("**Built by Francesca Djoufack**")
+        st.markdown(
+            "- [GitHub Profile](https://github.com/FrannyBrave)\n"
+            "- [Repository & Docs](https://github.com/FrannyBrave/eduassist.ai)\n"
+            "- [Email](mailto:winniebrave9@gmail.com)"
+        )
         st.markdown(
             """
-            <div style="font-size:0.72rem; color:#64748B; margin-top:1rem; line-height:1.4;">
-                Portfolio application using fictional Northstar Learning policies &amp; synthetic data only.
+            <div style="font-size:0.72rem; color:#64748B; margin-top:0.6rem; line-height:1.4;">
+                Portfolio demo using fictional Northstar Learning policies &amp; synthetic data only.
             </div>
             """,
             unsafe_allow_html=True,

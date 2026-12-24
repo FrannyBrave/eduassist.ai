@@ -10,6 +10,9 @@ from eduassist.storage import SessionStore, load_demo_scenarios
 from ui.components import (
     evaluation_outcome_label,
     execution_source_pill,
+    format_explanation_text,
+    format_intent_label,
+    pii_redacted_pill,
     render_evaluation_card,
     render_source_snapshots,
     render_ticket_card,
@@ -36,6 +39,8 @@ def render_support_assistant(
 
     if "chat_messages" not in st.session_state:
         st.session_state["chat_messages"] = []
+    if "chat_is_scenario_thread" not in st.session_state:
+        st.session_state["chat_is_scenario_thread"] = False
     if "latest_interaction_id" not in st.session_state:
         st.session_state["latest_interaction_id"] = None
     if "latest_eval_id" not in st.session_state:
@@ -80,16 +85,21 @@ def render_support_assistant(
         with hdr_r:
             if st.button("New Thread", key="reset_chat_btn", use_container_width=True):
                 st.session_state["chat_messages"] = []
+                st.session_state["chat_is_scenario_thread"] = False
+                st.session_state.pop("custom_thread_notice", None)
                 st.session_state["latest_interaction_id"] = None
                 st.session_state["latest_eval_id"] = None
                 st.rerun()
+
+        if st.session_state.get("custom_thread_notice"):
+            st.caption(st.session_state["custom_thread_notice"])
 
         chat_container = st.container(height=400, border=True)
         with chat_container:
             if not st.session_state["chat_messages"]:
                 st.info(
                     "Select one of the **6 demonstration scenarios** above or type any student question below "
-                    "(e.g., *'I forgot my password'*, *'My lecture video keeps buffering'*, or *'Can you change my midterm grade?'*)."
+                    "(e.g., *'I forgot my password'*, *'My lecture video keeps buffering'*, or *'My email is alex@school.edu, can you change my midterm grade?'*)."
                 )
             else:
                 for msg in st.session_state["chat_messages"]:
@@ -99,12 +109,18 @@ def render_support_assistant(
                         if role == "assistant" and msg.get("meta_html"):
                             st.markdown(msg["meta_html"], unsafe_allow_html=True)
 
+        if not config.is_live_allowed:
+            st.caption(
+                "Custom questions run in a fresh chat using live Hybrid RAG retrieval, automatic PII masking, and safety guardrails "
+                "(template replies only; semantic rubric scoring requires a live Claude API key)."
+            )
+
         with st.form("student_query_input_form", clear_on_submit=True):
             in_col, btn_col = st.columns([4.2, 1.1])
             with in_col:
                 user_query = st.text_input(
                     "Ask a student support question",
-                    placeholder="Ask a student support question (synthetic Northstar Learning environment)...",
+                    placeholder="Type a custom student question (emails, phone numbers, and student IDs are auto-masked)...",
                     label_visibility="collapsed",
                 )
             with btn_col:
@@ -118,8 +134,17 @@ def render_support_assistant(
             active_scenario_key = triggered_scenario
             # Start a fresh thread when launching a standalone scenario for crisp demos
             st.session_state["chat_messages"] = []
+            st.session_state["chat_is_scenario_thread"] = True
+            st.session_state.pop("custom_thread_notice", None)
         elif send_clicked and user_query and user_query.strip():
             active_query = user_query.strip()
+            # Start a clean chat when switching from a preconfigured sample scenario to a typed question
+            if st.session_state.get("chat_is_scenario_thread"):
+                st.session_state["chat_messages"] = []
+                st.session_state["chat_is_scenario_thread"] = False
+                st.session_state["custom_thread_notice"] = (
+                    "Started a fresh thread for your custom question so it stays separate from the sample scenario."
+                )
 
         if active_query:
             prior_history = [
@@ -138,7 +163,8 @@ def render_support_assistant(
                 outcome_text, outcome_tone = evaluation_outcome_label(ev)
                 meta_badges = (
                     execution_source_pill(inter.execution_source)
-                    + pill(f"Intent: {inter.intent}", "neutral")
+                    + pill(f"Intent: {format_intent_label(inter.intent)}", "neutral")
+                    + pii_redacted_pill(inter.pii_redacted)
                     + (pill("Escalated (Simulated Ticket)", "warning") if inter.escalated else pill("Self-Service / Guided", "success"))
                     + pill(
                         f"Rubric v{ev.rubric_version}: {ev.overall_score:.0f}/100 ({outcome_text})"
@@ -147,8 +173,9 @@ def render_support_assistant(
                         outcome_tone,
                     )
                 )
+                # Display the PII-masked student query in the chat transcript
                 st.session_state["chat_messages"].append(
-                    {"role": "student", "content": active_query}
+                    {"role": "student", "content": inter.student_query}
                 )
                 st.session_state["chat_messages"].append(
                     {
@@ -188,12 +215,12 @@ def render_support_assistant(
             if inter and ev:
                 st.markdown(
                     execution_source_pill(inter.execution_source)
-                    + pill(f"Interaction: {inter.interaction_id}", "neutral")
-                    + pill(f"Intent: {inter.intent}", "info"),
+                    + pill(f"Intent: {format_intent_label(inter.intent)}", "info")
+                    + pii_redacted_pill(inter.pii_redacted),
                     unsafe_allow_html=True,
                 )
                 if inter.provenance_note:
-                    st.caption(f"Response provenance: {inter.provenance_note}")
+                    st.caption(f"Response provenance: {format_explanation_text(inter.provenance_note)}")
                 if inter.replayed_historical_cost_usd or inter.replayed_historical_latency_ms:
                     st.caption(
                         f"Recorded responder execution (historical, not incurred now): {inter.replayed_historical_latency_ms:,} ms · "

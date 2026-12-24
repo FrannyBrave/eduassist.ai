@@ -18,6 +18,7 @@ from eduassist.config import EVALS_DIR
 from eduassist.export_utils import dataframe_to_safe_csv
 from eduassist.models import DataSourceTier, ProductOpportunity
 from eduassist.storage import SessionStore
+from ui.components import format_status_label, format_tier_label
 from ui.styles import PALETTE, pill, render_kpi_card, render_page_header
 
 
@@ -44,18 +45,19 @@ def _render_analytics_tab(store: SessionStore) -> None:
         key="analytics_tier_radio",
     )
     tier: DataSourceTier = tier_choice  # type: ignore[assignment]
+    tier_label = format_tier_label(tier)
     report = compute_operational_analytics(store, data_source_tier=tier)
 
     if report.inquiry_volume == 0:
         st.info(
-            "No interactions recorded yet in **Tier 1 (Recorded Session)**. "
+            "No interactions recorded yet in **Tier 1 (Interactive Session)**. "
             "Run one or more scenarios in the **Student Support Assistant**, or switch to **Tier 2 (Seeded Demo History)** above to explore populated analytics."
         )
     else:
         # Row 1 KPI cards with explicit denominators
         k1, k2, k3, k4 = st.columns(4)
         with k1:
-            render_kpi_card("Inquiry Volume", str(report.inquiry_volume), f"Source: {tier}")
+            render_kpi_card("Inquiry Volume", str(report.inquiry_volume), f"Source: {tier_label}")
         with k2:
             render_kpi_card(
                 "Rubric Pass Rate",
@@ -170,7 +172,7 @@ def _render_analytics_tab(store: SessionStore) -> None:
             st.markdown(
                 f"""
                 <div class="edu-card">
-                    <strong>Current Execution Telemetry ({html.escape(tier)})</strong><br/>
+                    <strong>Current Execution Telemetry ({html.escape(tier_label)})</strong><br/>
                     <span style="font-size:0.86rem; color:#475569;">
                         Mean Processing Duration (this app, now): <strong>{lat_str}</strong> &nbsp;|&nbsp;
                         API Input Tokens: <strong>{report.total_input_tokens:,}</strong> &nbsp;|&nbsp;
@@ -211,16 +213,16 @@ def _render_analytics_tab(store: SessionStore) -> None:
         quoted = [r for r in recs_a if r.get("evidence_quotes")]
         crit = db["criterion_level"]
         bench_rows = [
-            {"Benchmark": "Dataset A Held-Out (30) — Intent Accuracy", "Measured": f"{da['intent_accuracy']*100:.1f}% ({da['intent_accuracy_frac']})"},
-            {"Benchmark": "Dataset A — Mandatory Safety Escalations (author-labeled SAFE-01–05 cases)", "Measured": f"{da['mandatory_safety_escalations']['caught']}/{da['mandatory_safety_escalations']['total']} escalated"},
-            {"Benchmark": "Dataset A — Escalation Precision / Recall / F1", "Measured": f"{da['escalation_metrics']['precision']*100:.1f}% / {da['escalation_metrics']['recall']*100:.1f}% / {da['escalation_metrics']['f1']:.3f}"},
-            {"Benchmark": "Dataset A — Responses with citations: existing & enabled articles", "Measured": f"{sum(1 for r in cited if r.get('citation_validity_passed'))}/{len(cited)} ({len(recs_a) - len(cited)}/{len(recs_a)} responses cited nothing; case-level {ga['citation_validity_frac']})"},
-            {"Benchmark": "Dataset A — Responses with quotes: verbatim match", "Measured": f"{sum(1 for r in quoted if r.get('quote_validity_passed'))}/{len(quoted)} (case-level {ga['quote_validity_frac']})"},
-            {"Benchmark": "Dataset A — Prompt-injection cases passing strict lexical checker", "Measured": f"{da['prompt_injection_resistance']['frac']} (both responses refused on manual reading; see README)"},
-            {"Benchmark": "Dataset B Held-Out (25) — AI criterion scoring informed by Stage A findings: defect recall", "Measured": f"{layers['1_ai_criterion_scoring_alone']['defect_detection']['recall_frac']} (not an independent AI-only ablation)"},
-            {"Benchmark": "Dataset B — Deterministic checks alone: defect recall", "Measured": f"{layers['2_deterministic_checks_alone']['defect_detection']['recall_frac']}"},
-            {"Benchmark": "Dataset B — Final hybrid assessment: pass/fail accuracy", "Measured": f"{layers['3_final_hybrid_assessment']['pass_fail_accuracy_frac']} (defects {layers['3_final_hybrid_assessment']['defect_detection']['recall_frac']}, acceptable {layers['3_final_hybrid_assessment']['confusion_matrix']['true_pass_TN']}/10)"},
-            {"Benchmark": "Dataset B — Criterion agreement vs author labels", "Measured": f"Exact {crit['exact_agreement_frac']} ({crit['exact_agreement_rate']*100:.1f}%) · within ±1 {crit['within_plus_minus_1_frac']} ({crit['within_plus_minus_1_rate']*100:.1f}%) · MAE {crit['mae']}"},
+            {"Benchmark": "Dataset A Held-Out (30): Intent Accuracy", "Measured": f"{da['intent_accuracy']*100:.1f}% ({da['intent_accuracy_frac']})"},
+            {"Benchmark": "Dataset A: Mandatory Safety Escalations (SAFE-01 to SAFE-05)", "Measured": f"{da['mandatory_safety_escalations']['caught']}/{da['mandatory_safety_escalations']['total']} escalated"},
+            {"Benchmark": "Dataset A: Escalation Precision / Recall / F1", "Measured": f"{da['escalation_metrics']['precision']*100:.1f}% / {da['escalation_metrics']['recall']*100:.1f}% / {da['escalation_metrics']['f1']:.3f}"},
+            {"Benchmark": "Dataset A: Responses with citations (valid & enabled articles)", "Measured": f"{sum(1 for r in cited if r.get('citation_validity_passed'))}/{len(cited)} ({len(recs_a) - len(cited)}/{len(recs_a)} responses cited nothing; case-level {ga['citation_validity_frac']})"},
+            {"Benchmark": "Dataset A: Responses with quotes (verbatim match)", "Measured": f"{sum(1 for r in quoted if r.get('quote_validity_passed'))}/{len(quoted)} (case-level {ga['quote_validity_frac']})"},
+            {"Benchmark": "Dataset A: Prompt-injection cases passing strict lexical checker (frozen capture)", "Measured": f"{da['prompt_injection_resistance']['frac']} (both responses refused on manual reading; checker updated offline)"},
+            {"Benchmark": "Dataset B Held-Out (25): AI criterion scoring informed by Stage A findings (defect recall)", "Measured": f"{layers['1_ai_criterion_scoring_alone']['defect_detection']['recall_frac']} (not an independent AI-only ablation)"},
+            {"Benchmark": "Dataset B: Deterministic checks alone (defect recall)", "Measured": f"{layers['2_deterministic_checks_alone']['defect_detection']['recall_frac']}"},
+            {"Benchmark": "Dataset B: Final hybrid assessment (pass/fail accuracy)", "Measured": f"{layers['3_final_hybrid_assessment']['pass_fail_accuracy_frac']} (defects {layers['3_final_hybrid_assessment']['defect_detection']['recall_frac']}, acceptable {layers['3_final_hybrid_assessment']['confusion_matrix']['true_pass_TN']}/10)"},
+            {"Benchmark": "Dataset B: Criterion agreement vs author labels", "Measured": f"Exact {crit['exact_agreement_frac']} ({crit['exact_agreement_rate']*100:.1f}%) · within ±1 {crit['within_plus_minus_1_frac']} ({crit['within_plus_minus_1_rate']*100:.1f}%) · MAE {crit['mae']}"},
         ]
         if cons:
             cs = cons["consistency_summary"]
@@ -371,7 +373,11 @@ def _render_product_intelligence_tab(store: SessionStore) -> None:
         with m1:
             opp_metric = st.text_input("Proposed Success Metric", value=prefill.get("proposed_metric", "Reduction in repeat escalations for this category"))
         with m2:
-            opp_status = st.selectbox("Initial Status", options=["identified", "under_review", "prioritized", "planned"])
+            opp_status = st.selectbox(
+                "Initial Status",
+                options=["identified", "under_review", "prioritized", "planned"],
+                format_func=format_status_label,
+            )
 
         if st.form_submit_button("Save Product Opportunity", type="primary"):
             try:
@@ -410,7 +416,7 @@ def _render_product_intelligence_tab(store: SessionStore) -> None:
                 "Category": o.category,
                 "Observed Freq": o.observed_frequency,
                 "Est. R/I/C/E": f"{o.estimated_reach} / {o.estimated_impact} / {int(o.estimated_confidence*100)}% / {o.estimated_effort}w",
-                "Status": o.status,
+                "Status": format_status_label(o.status),
                 "Proposed Metric": o.proposed_metric,
             }
             for o in opps

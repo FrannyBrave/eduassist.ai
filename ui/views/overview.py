@@ -27,10 +27,11 @@ def render_overview(
                 {mode_badge}
                 {pill("Synthetic Data Only · Fictional Northstar Learning", "info")}
             </div>
-            <h1>EduAssist AI — Learning Support &amp; Quality Intelligence Platform</h1>
+            <h1>EduAssist AI: Trusted Student Support &amp; Quality Governance</h1>
             <p>
-                End-to-end AI product platform combining citation-checked student support, fixed pattern-based safety policies,
-                no-code SME assessment rubric versioning, three-stage hybrid AI evaluation, immutable human review, and product intelligence.
+                Built for online-learning teams that need AI answers they can trust. Students get policy-grounded help,
+                quality leads control scoring standards without code, personal details are masked automatically, and
+                high-risk cases route to human specialists and helpdesk queues.
             </p>
         </div>
         """,
@@ -61,17 +62,17 @@ def render_overview(
         render_kpi_card("Product Opportunities", str(len(opps)), "RICE-prioritized backlog items")
 
     st.markdown("### Guided Role Walkthroughs")
-    st.caption("Explore all four product personas in one unified, session-isolated workspace—edits you make stay isolated to your browser session.")
+    st.caption("Explore all four operational roles in one private workspace. Any edits you test stay isolated to your browser session.")
 
     r1c1, r1c2 = st.columns(2)
     with r1c1:
         st.markdown(
             """
             <div class="edu-card">
-                <div style="font-weight:700; font-size:1.02rem; margin-bottom:0.3rem;">1. Student — Grounded Support &amp; Urgent Escalation</div>
+                <div style="font-weight:700; font-size:1.02rem; margin-bottom:0.3rem;">1. Student Support Assistant</div>
                 <p style="font-size:0.88rem; color:#475569; margin-bottom:0.5rem;">
-                    Test 6 preconfigured scenarios—including Jordan's 10:52pm exam-week frozen quiz, routine PDF upload help,
-                    simulated password reset, grade dispute, knowledge gap, and prompt injection—or type your own question.
+                    Test 6 sample scenarios (including a frozen exam-week quiz, PDF upload help, grade dispute,
+                    knowledge gap, and prompt injection) or ask your own question with automatic PII masking.
                 </p>
             </div>
             """,
@@ -83,10 +84,10 @@ def render_overview(
         st.markdown(
             """
             <div class="edu-card" style="margin-top:0.85rem;">
-                <div style="font-weight:700; font-size:1.02rem; margin-bottom:0.3rem;">3. Support Specialist — Human Review Queue</div>
+                <div style="font-weight:700; font-size:1.02rem; margin-bottom:0.3rem;">3. Human Review &amp; Helpdesk Escalations</div>
                 <p style="font-size:0.88rem; color:#475569; margin-bottom:0.5rem;">
-                    Inspect escalated or failed responses alongside source snapshots and criterion scores. Approve, reject, or record
-                    a corrected response—and record an explicit <strong>Evaluator Agreement</strong> judgment separately.
+                    Review escalated or failed answers alongside source policies and scores. Approve, correct, or reject
+                    responses, and export signed webhook payloads to Zendesk, Salesforce, or Canvas LMS.
                 </p>
             </div>
             """,
@@ -99,10 +100,10 @@ def render_overview(
         st.markdown(
             """
             <div class="edu-card">
-                <div style="font-weight:700; font-size:1.02rem; margin-bottom:0.3rem;">2. SME / Quality Lead — Rubric &amp; Workflow Studio</div>
+                <div style="font-weight:700; font-size:1.02rem; margin-bottom:0.3rem;">2. Rubric &amp; Workflow Studio</div>
                 <p style="font-size:0.88rem; color:#475569; margin-bottom:0.5rem;">
-                    Modify criterion weights, passing thresholds, and mandatory-fail floors—or add custom criteria—without editing code.
-                    Publish immutable versions and compare how changes impact historical evaluations.
+                    Adjust scoring weights, passing thresholds, and mandatory-fail floors without editing code.
+                    Publish immutable rubric versions and preview how changes affect historical scores.
                 </p>
             </div>
             """,
@@ -114,10 +115,10 @@ def render_overview(
         st.markdown(
             """
             <div class="edu-card" style="margin-top:0.85rem;">
-                <div style="font-weight:700; font-size:1.02rem; margin-bottom:0.3rem;">4. Product Manager — Quality &amp; Product Intelligence</div>
+                <div style="font-weight:700; font-size:1.02rem; margin-bottom:0.3rem;">4. Quality &amp; Product Intelligence</div>
                 <p style="font-size:0.88rem; color:#475569; margin-bottom:0.5rem;">
-                    Track strictly separated quality metrics, detect recurring student friction and KB gaps, and promote
-                    evidence-backed issues into RICE-prioritized product opportunities.
+                    Monitor strictly separated quality metrics, spot recurring student friction and missing help articles,
+                    and turn evidence-backed issues into prioritized backlog items.
                 </p>
             </div>
             """,

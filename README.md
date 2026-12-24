@@ -8,8 +8,8 @@ The hosted demo is locked in public-demo mode: recorded Claude traces, determini
 
 [![Live EduAssist demo: overview dashboard, guided role walkthroughs, student support scenarios, the rubric studio knowledge base, and the human review queue](docs/demo/eduassist-demo.gif)](https://eduassist-ai-demo.streamlit.app/)
 
-[![CI](https://github.com/FrannyBrave/ai-student-support-assistant-pm-case-study/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/FrannyBrave/ai-student-support-assistant-pm-case-study/actions/workflows/ci.yml?query=branch%3Amain)
-[![Tests](https://img.shields.io/badge/tests-131%20passing-brightgreen)](https://github.com/FrannyBrave/ai-student-support-assistant-pm-case-study/actions/workflows/ci.yml?query=branch%3Amain)
+[![CI](https://github.com/FrannyBrave/eduassist.ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/FrannyBrave/eduassist.ai/actions/workflows/ci.yml?query=branch%3Amain)
+[![Tests](https://img.shields.io/badge/tests-144%20passing-brightgreen)](https://github.com/FrannyBrave/eduassist.ai/actions/workflows/ci.yml?query=branch%3Amain)
 [![License: view-only, all rights reserved](https://img.shields.io/badge/license-view--only%20%C2%B7%20all%20rights%20reserved-blue)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white)
@@ -19,6 +19,10 @@ The hosted demo is locked in public-demo mode: recorded Claude traces, determini
 Northstar Online Learning, the institution inside the app, is fictional. Inquiries, policies, and benchmark cases are synthetic. This repository does not claim student records, an institutional pilot, or customer outcomes.
 
 Built by Francesca Djoufack · [github.com/FrannyBrave](https://github.com/FrannyBrave)
+
+## Why I built this
+
+Working across LMS training operations, enterprise SaaS rollouts, and UAT quality reviews showed me why institutional teams hesitate to put AI in front of learners. A generic chatbot can answer fast, but one fabricated quiz confirmation or unauthorized deadline promise can break trust across an entire pilot. I built EduAssist to show how support teams, subject-matter experts, and operations leaders can govern AI answers with no-code rubrics, automatic PII masking, deterministic safety guardrails, and structured helpdesk escalation payloads before anything scales to production.
 
 ## Screens
 
@@ -87,6 +91,10 @@ Seven policies are fixed in code. Rubric weights and workflow toggles cannot tur
 
 A distress response states that the simulated ticket does not contact real staff or emergency services. The public-demo lock (`EDUASSIST_PUBLIC_DEMO_LOCK`) blocks paid API calls even if live flags or a key are present. Any value other than `false`, `0`, `no`, or `off` locks the app, and a lock in either the environment or Streamlit secrets wins.
 
+### Privacy & helpdesk integration
+
+Student inquiries pass through deterministic PII masking (`redact_pii`) before storage, ticket creation, or AI model calls, automatically replacing emails, phone numbers, student IDs, and SSN-like strings with safe redaction tokens. Escalated interactions can be previewed and exported directly from the **Human Review Queue** as HMAC-SHA256-signed webhook payloads formatted for **Zendesk Support**, **Salesforce Service Cloud**, or **Canvas LMS Support**, with an in-session dispatch simulator and CSV/JSON export for operations teams.
+
 ### Retrieval
 
 Hybrid retrieval fuses BM25 with Qdrant cosine search over local FastEmbed vectors (`BAAI/bge-small-en-v1.5`, 384 dimensions). The default index is in-memory. `EDUASSIST_QDRANT_URL` points at an external Qdrant instance when one is configured. Chunks keep parent article offsets so verbatim quote checks still run against the article. Disabled articles are filtered out, and the index rebuilds when the corpus changes.
@@ -100,8 +108,8 @@ Quality analytics keep four sources separate: the current session, seeded synthe
 CI and the Docker image use Python 3.12. `requirements-dev.txt` installs the application dependencies plus pytest and ruff.
 
 ```bash
-git clone https://github.com/FrannyBrave/ai-student-support-assistant-pm-case-study.git
-cd ai-student-support-assistant-pm-case-study
+git clone https://github.com/FrannyBrave/eduassist.ai.git
+cd eduassist.ai
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
@@ -109,7 +117,7 @@ pip install -r requirements-dev.txt
 # Locked public demo, no API key. Streamlit serves http://localhost:8501
 EDUASSIST_PUBLIC_DEMO_LOCK=true streamlit run app.py
 
-# Same offline suite CI runs: 131 tests, no API calls
+# Same offline suite CI runs (no API calls)
 EDUASSIST_PUBLIC_DEMO_LOCK=true pytest -q
 
 # Rescore the frozen held-out report, and run the retrieval gates
@@ -180,8 +188,6 @@ Reviewer identity is self-declared. There is no institutional single sign-on. Th
 
 ## License
 
-EduAssist is public for viewing and evaluation only. Copyright (c) 2026 Francesca (GitHub: [FrannyBrave](https://github.com/FrannyBrave)). All rights reserved.
+EduAssist is public for viewing and evaluation as a portfolio project. Copyright (c) 2026 Francesca Djoufack (GitHub: [FrannyBrave](https://github.com/FrannyBrave)). All rights reserved.
 
-No permission is granted to copy, modify, distribute, sublicense, or use it commercially without a written license from the copyright holder. Commercial, white-label, and agency licensing is available on request via the GitHub profile: [https://github.com/FrannyBrave](https://github.com/FrannyBrave).
-
-The full text is in [LICENSE](LICENSE).
+No permission is granted to copy, modify, distribute, sublicense, or use it commercially without written permission from the author. The full text is in [LICENSE](LICENSE).

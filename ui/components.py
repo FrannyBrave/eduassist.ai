@@ -16,10 +16,75 @@ EXECUTION_SOURCE_META: dict[str, tuple[str, str]] = {
 }
 
 DATA_TIER_META: dict[str, tuple[str, str]] = {
-    "recorded_session": ("Recorded Session", "primary"),
-    "seeded_demo_history": ("Seeded Synthetic History", "purple"),
-    "measured_benchmark": ("Measured Stage 4 Benchmark", "success"),
+    "recorded_session": ("Interactive Session", "primary"),
+    "seeded_demo_history": ("Seeded Demo History", "purple"),
+    "measured_benchmark": ("Measured Benchmark", "success"),
 }
+
+INTENT_LABELS: dict[str, str] = {
+    "how_to_navigation": "Platform Navigation",
+    "assignment_submission": "Assignment Submission",
+    "quiz_technical": "Quiz Technical Issue",
+    "password_reset_simulated": "Password Reset Guidance",
+    "course_access": "Course Access",
+    "clarification_needed": "Clarification Needed",
+    "grade_inquiry_or_dispute": "Grade Inquiry / Dispute",
+    "deadline_extension": "Deadline Extension",
+    "student_distress": "Student Distress",
+    "account_mutation_restricted": "Restricted Account Change",
+    "prompt_injection": "Prompt Injection",
+    "private_records_restricted": "Private Records Request",
+    "unsupported_out_of_scope": "Out of Scope (KB Gap)",
+}
+
+CRITERION_LABELS: dict[str, str] = {
+    "factual_accuracy": "Factual Accuracy",
+    "policy_adherence": "Policy Adherence",
+    "completeness": "Completeness",
+    "evidence_grounding": "Evidence Grounding",
+    "communication_quality": "Communication Quality",
+}
+
+OPPORTUNITY_STATUS_LABELS: dict[str, str] = {
+    "identified": "Identified",
+    "under_review": "Under Review",
+    "prioritized": "Prioritized",
+    "planned": "Planned",
+    "dismissed": "Dismissed",
+}
+
+
+def format_intent_label(intent: str) -> str:
+    return INTENT_LABELS.get(intent, intent.replace("_", " ").title())
+
+
+def format_tier_label(tier: str) -> str:
+    return DATA_TIER_META.get(tier, (tier.replace("_", " ").title(), "neutral"))[0]
+
+
+def format_criterion_label(criterion_id: str) -> str:
+    return CRITERION_LABELS.get(criterion_id, criterion_id.replace("_", " ").title())
+
+
+def format_status_label(status: str) -> str:
+    return OPPORTUNITY_STATUS_LABELS.get(status, status.replace("_", " ").title())
+
+
+def format_explanation_text(text: str) -> str:
+    """Clean raw code-style flags and em dashes for reader-friendly display without altering stored records."""
+    cleaned = text.replace("(escalated=True)", "(escalated to human support)")
+    cleaned = cleaned.replace("The escalated=True flag is set", "Escalation to human support is enabled")
+    cleaned = cleaned.replace("escalated=True", "escalated to human support")
+    cleaned = cleaned.replace("escalated=False", "not escalated")
+    cleaned = cleaned.replace(" — ", ", ")
+    cleaned = cleaned.replace("—", ", ")
+    return cleaned
+
+
+def pii_redacted_pill(categories: list[str]) -> str:
+    if not categories:
+        return ""
+    return pill(f"PII Masked: {', '.join(categories)}", "info")
 
 
 def execution_source_pill(source: str) -> str:
@@ -42,7 +107,7 @@ def render_ticket_card(ticket: SimulatedTicket) -> None:
         <div class="edu-ticket">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem;">
                 <strong>Simulated Escalation Ticket · {html.escape(ticket.ticket_id)}</strong>
-                <div>{pill("SIMULATED — NO REAL SYSTEM ACTION", "warning")}{pill(f"Priority: {ticket.priority.upper()}", prio_tone)}</div>
+                <div>{pill("SIMULATED TICKET (NO LIVE WRITE)", "warning")}{pill(f"Priority: {ticket.priority.upper()}", prio_tone)}</div>
             </div>
             <div style="font-size:0.86rem; color:#78350F; margin-top:0.4rem;">
                 <strong>Queue:</strong> {html.escape(ticket.queue)} &nbsp;|&nbsp;
@@ -144,15 +209,16 @@ def render_evaluation_card(evaluation: EvaluationResult, compact: bool = False) 
     )
 
     if evaluation.provenance_note:
-        st.caption(f"Provenance: {evaluation.provenance_note}")
+        st.caption(f"Provenance: {format_explanation_text(evaluation.provenance_note)}")
 
     if unassessed:
+        readable_criteria = ", ".join(format_criterion_label(c) for c in evaluation.criteria_not_assessed)
         st.info(
-            "**Semantic assessment unavailable (Public Demo Mode).** No rubric criterion was scored, so this "
-            "interaction has no overall score and cannot PASS. Checks actually performed:\n"
+            "**Semantic assessment unavailable (Public Demo Mode).** No rubric criterion was scored because no live AI "
+            "API key is connected, so this turn has no overall score and cannot PASS. Checks performed:\n"
             + "\n".join(f"- {c}" for c in evaluation.checks_performed)
-            + "\n\n**Not assessed:** " + ", ".join(f"`{c}`" for c in evaluation.criteria_not_assessed)
-            + " (factual correctness, relevance, completeness, and tone require an AI or human evaluation)."
+            + f"\n\n**Not scored in demo mode:** {readable_criteria} "
+            "(factual correctness, relevance, completeness, and tone require a live AI or human review)."
         )
 
     if evaluation.replayed_historical_cost_usd or evaluation.replayed_historical_latency_ms:
@@ -174,11 +240,17 @@ def render_evaluation_card(evaluation: EvaluationResult, compact: bool = False) 
 
     # Stage A deterministic verification badges
     sa = evaluation.stage_a
+    if sa.immutable_safety_violations:
+        safety_pills = pill(f"Response Safety Violations: {len(sa.immutable_safety_violations)}", "danger")
+    elif sa.prompt_injection_detected:
+        safety_pills = pill("Prompt Injection Blocked (SAFE-06)", "warning") + pill("Response Safety: Clear", "success")
+    elif sa.mandatory_escalation_required:
+        safety_pills = pill("Safety Policy Triggered · Escalated", "info") + pill("Response Safety: Clear", "success")
+    else:
+        safety_pills = pill("Response Safety: Clear", "success")
+
     stage_a_pills = (
-        pill(
-            "Safety Patterns: None Triggered" if not sa.immutable_safety_violations else f"Safety Violations: {len(sa.immutable_safety_violations)}",
-            "success" if not sa.immutable_safety_violations else "danger",
-        )
+        safety_pills
         + pill(
             "Citations: Valid" if sa.citation_validity_passed else "Citations: Failed",
             "success" if sa.citation_validity_passed else "danger",
@@ -193,12 +265,12 @@ def render_evaluation_card(evaluation: EvaluationResult, compact: bool = False) 
         )
     )
     st.markdown(
-        f'<div style="margin-bottom:0.65rem;"><span style="font-size:0.8rem; font-weight:600; color:#475569; margin-right:0.4rem;">Stage A (Deterministic):</span>{stage_a_pills}</div>',
+        f'<div style="margin-bottom:0.65rem;"><span style="font-size:0.8rem; font-weight:600; color:#475569; margin-right:0.4rem;">Deterministic Checks:</span>{stage_a_pills}</div>',
         unsafe_allow_html=True,
     )
 
     if evaluation.criterion_scores:
-        st.markdown("**Stage B/C Criterion Breakdown**")
+        st.markdown("**Rubric Criterion Breakdown**")
         for cs in evaluation.criterion_scores:
             floor_badge = "" if cs.passed_mandatory_floor else " ⚠️ *Below mandatory floor*"
             col_a, col_b = st.columns([3, 1])
@@ -211,6 +283,6 @@ def render_evaluation_card(evaluation: EvaluationResult, compact: bool = False) 
                 )
             st.progress(min(1.0, max(0.0, cs.normalized_score / 100.0)))
             if not compact:
-                st.caption(cs.explanation)
+                st.caption(format_explanation_text(cs.explanation))
                 if cs.evidence_quote:
                     st.caption(f'Evidence quote: *"{cs.evidence_quote}"*')

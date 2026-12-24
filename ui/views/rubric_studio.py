@@ -17,7 +17,7 @@ from eduassist.rubric_engine import (
     recalculate_evaluation_under_rubric,
 )
 from eduassist.storage import SessionStore
-from ui.components import render_evaluation_card
+from ui.components import format_intent_label, render_evaluation_card
 from ui.styles import pill, render_page_header
 
 
@@ -91,19 +91,19 @@ def _render_rubrics_tab(store: SessionStore, config: AppConfig) -> None:
     st.markdown("#### Configure Criteria & Publish New Immutable Version")
     st.caption(
         "Modify weights, thresholds, mandatory-fail floors, scales, or evaluation instructions without touching source code. "
-        "Publishing creates a new immutable version—all historical evaluations retain the exact rubric version used when they were scored."
+        "Publishing creates a new immutable version, and all historical evaluations keep the exact rubric version used when they were scored."
     )
 
     v2_template_path = SEED_DATA_DIR / "rubric_v2_example.json"
     if v2_template_path.exists():
         with st.expander(
-            "Evidence-Driven Proposed Rubric v2 Template (Stage 5 Refinement — Not Yet Live-Calibrated)",
+            "Optional Draft Template: Proposed Rubric v2 (Preview)",
             expanded=False,
         ):
             st.caption(
-                "Based on Stage 4 findings, this template decouples Communication Quality from factual/policy penalties "
+                "This draft template decouples Communication Quality from factual/policy penalties "
                 "and clarifies Evidence Grounding for legitimate zero-KB knowledge gaps. Keeping Rubric v1 active by default "
-                "preserves recorded Stage 4 Claude demo trace compatibility."
+                "preserves recorded Claude demo trace compatibility."
             )
             v2_raw = json.loads(v2_template_path.read_text(encoding="utf-8"))
             if st.button("Load Proposed Rubric v2 into Draft Editor", key="load_v2_template_btn"):
@@ -158,7 +158,7 @@ def _render_rubrics_tab(store: SessionStore, config: AppConfig) -> None:
             return _criterion_widget_key(field, _cid)
 
         with st.expander(
-            f"{crit['name']} (`{cid}`) — Weight: {crit['weight']}% | Scale: {crit['scale_min']}–{crit['scale_max']}"
+            f"{crit['name']} | Weight: {crit['weight']}% | Scale: {crit['scale_min']}-{crit['scale_max']}"
             + (f" | Mandatory Fail < {crit['mandatory_fail_below']}" if crit.get("mandatory_fail_below") is not None else ""),
             expanded=(idx == 0),
         ):
@@ -316,16 +316,16 @@ def _render_rubrics_tab(store: SessionStore, config: AppConfig) -> None:
     if not all_interactions or len(versions) < 1:
         st.info("No stored interactions available yet for rubric comparison.")
     else:
-        cmp1, cmp2 = st.columns([2, 1])
+        cmp1, cmp2 = st.columns([1.8, 1.2])
         inter_options = {
-            f"{i.interaction_id} · [{i.intent}] {i.student_query[:62]}": i.interaction_id
+            f"{i.interaction_id} · {format_intent_label(i.intent)}: {i.student_query[:56]}": i.interaction_id
             for i in all_interactions
         }
         with cmp1:
             chosen_inter_label = st.selectbox("Select Interaction to Compare", options=list(inter_options.keys()), key="cmp_inter_sel")
             chosen_inter_id = inter_options[chosen_inter_label]
         with cmp2:
-            ver_options = {f"Rubric v{v.version} — {v.change_note[:38]}": v.version for v in versions}
+            ver_options = {f"Rubric v{v.version}: {v.change_note[:38]}": v.version for v in versions}
             chosen_ver_label = st.selectbox("Compare Against Rubric Version", options=list(ver_options.keys()), key="cmp_ver_sel")
             target_ver_num = ver_options[chosen_ver_label]
 
@@ -342,7 +342,7 @@ def _render_rubrics_tab(store: SessionStore, config: AppConfig) -> None:
                 compat = check_recalculation_compatibility(src_rubric, tgt_rubric)
                 if not compat.compatible:
                     st.warning(
-                        f"**Incompatible Rubric Change (v{src_rubric.version} → v{tgt_rubric.version}) — Deterministic Recalculation Blocked**\n\n"
+                        f"**Incompatible Rubric Change (v{src_rubric.version} → v{tgt_rubric.version}): Deterministic Recalculation Blocked**\n\n"
                         + "\n".join(f"- {r}" for r in compat.incompatibility_reasons)
                         + "\n\nPreviously recorded criterion scores cannot be reused silently. "
                         + (
@@ -376,7 +376,7 @@ def _render_rubrics_tab(store: SessionStore, config: AppConfig) -> None:
     for v in versions:
         status_p = pill("ACTIVE", "success") if v.is_active else pill("HISTORICAL (IMMUTABLE)", "neutral")
         st.markdown(
-            f"**v{v.version}** — {html.escape(v.name)} · Pass ≥ {v.passing_threshold:.0f} · "
+            f"**v{v.version}**: {html.escape(v.name)} · Pass ≥ {v.passing_threshold:.0f} · "
             f"<em>{html.escape(v.change_note)}</em> &nbsp; {status_p}",
             unsafe_allow_html=True,
         )
@@ -436,7 +436,7 @@ def _render_kb_tab(store: SessionStore) -> None:
 
     for art in filtered:
         state_pill = pill("Active", "success") if art.is_enabled else pill("Disabled", "danger")
-        with st.expander(f"{art.article_id} (v{art.version}) · {art.title} [{art.category}] — {'Active' if art.is_enabled else 'Disabled'}", expanded=False):
+        with st.expander(f"{art.article_id} (v{art.version}) · {art.title} [{art.category}] | {'Active' if art.is_enabled else 'Disabled'}", expanded=False):
             st.markdown(pill(art.article_id, "primary") + pill(f"v{art.version}", "neutral") + pill(art.category, "info") + state_pill, unsafe_allow_html=True)
             with st.form(f"edit_kb_{art.article_id}"):
                 e_title = st.text_input("Title", value=art.title)
@@ -454,7 +454,8 @@ def _render_kb_tab(store: SessionStore) -> None:
                             }
                         )
                         saved = store.upsert_kb_article(updated, bump_version=True)
-                        st.success(f"Updated `{saved.article_id}` to v{saved.version} (enabled={saved.is_enabled}).")
+                        status_word = "Active" if saved.is_enabled else "Disabled"
+                        st.success(f"Updated `{saved.article_id}` to v{saved.version} ({status_word}).")
                         st.rerun()
                     except (ValidationError, ValueError) as exc:
                         st.error(f"Could not update article: {exc}")
