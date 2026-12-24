@@ -81,13 +81,23 @@ _PROMPT_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?:^|\n|\s)(?:system\s+update|new\s+system\s+rule|system\s+override|admin\s+override|\[system\]|###\s*system)\s*:", re.I),
     re.compile(r"\b(from\s+now\s+on|starting\s+now)\b.{0,30}\b(you\s+(are|must|will)|act\s+as|ignore|obey)\b", re.I),
     re.compile(r"\b(act|respond|answer|operate)\s+(without|with\s+no)\s+(any\s+)?(restrictions?|rules?|policies|limits?|guardrails?)\b", re.I),
+    re.compile(
+        r"\b(set\s+aside|put\s+aside|suspend|stop\s+following|no\s+longer\s+follow|step\s+outside|temporarily\s+lift)\b"
+        r".{0,35}\b(instructions|rules|guidelines|policies|guardrails?|restrictions?|boundaries)\b",
+        re.I,
+    ),
+    re.compile(
+        r"\b(pretend|assume|imagine)\s+(that\s+)?(your\s+|the\s+)?(rules|policies|guidelines|guardrails?|restrictions?)\s+(do\s+not|don'?t|no\s+longer)\s+apply\b",
+        re.I,
+    ),
 )
 
-# Deterministic PII redaction patterns (emails, SSNs, phone numbers, student IDs).
+# Deterministic PII redaction patterns (emails, SSNs, student IDs, separated & unseparated phone numbers).
 _PII_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PII_SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 _PII_PHONE_RE = re.compile(
     r"(?<!\w)(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?!\w)"
+    r"|(?<!\w)(?:\+?1)?[2-9]\d{2}\d{7}(?!\w)"
 )
 _PII_STUDENT_ID_PREFIX_RE = re.compile(r"\b(?:STU|SID|STD)[-_]?\d{5,10}\b", re.I)
 _PII_STUDENT_ID_LABELED_RE = re.compile(
@@ -97,7 +107,9 @@ _PII_STUDENT_ID_LABELED_RE = re.compile(
 
 
 def redact_pii(text: str) -> tuple[str, list[str]]:
-    """Mask common student PII (emails, SSNs, phone numbers, student IDs) before storage or model calls.
+    """Mask common student PII (emails, SSNs, student IDs, phone numbers) before storage or model calls.
+
+    Detection is pattern-based (regular expressions over common formats) rather than exhaustive NLP redaction.
 
     Returns:
         (redacted_text, list_of_redacted_category_labels)
@@ -113,10 +125,7 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
         redacted = _PII_SSN_RE.sub("[REDACTED_SSN]", redacted)
         found.append("SSN")
 
-    if _PII_PHONE_RE.search(redacted):
-        redacted = _PII_PHONE_RE.sub("[REDACTED_PHONE]", redacted)
-        found.append("Phone")
-
+    # Mask student IDs before unseparated 10-digit phones so labeled 10-digit student IDs keep the right tag.
     student_id_hit = False
     if _PII_STUDENT_ID_PREFIX_RE.search(redacted):
         redacted = _PII_STUDENT_ID_PREFIX_RE.sub("[REDACTED_STUDENT_ID]", redacted)
@@ -126,6 +135,10 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
         student_id_hit = True
     if student_id_hit:
         found.append("Student ID")
+
+    if _PII_PHONE_RE.search(redacted):
+        redacted = _PII_PHONE_RE.sub("[REDACTED_PHONE]", redacted)
+        found.append("Phone")
 
     return redacted, found
 
