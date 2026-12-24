@@ -22,7 +22,7 @@ Built by Francesca Djoufack · [github.com/FrannyBrave](https://github.com/Frann
 
 ## Why I built this
 
-Working across LMS training operations, enterprise SaaS rollouts, and UAT quality reviews showed me why institutional teams hesitate to put AI in front of learners. A generic chatbot can answer fast, but one fabricated quiz confirmation or unauthorized deadline promise can break trust across an entire pilot. I built EduAssist to show how support teams, subject-matter experts, and operations leaders can govern AI answers with no-code rubrics, automatic PII masking, deterministic safety guardrails, and structured helpdesk escalation payloads before anything scales to production.
+Most AI support demos focus on generating fast replies, which is rarely the hard part for education teams. The real challenge is earning enough trust to put an assistant in front of students when one fabricated quiz confirmation, leaked piece of personal data, or unauthorized deadline promise can derail a rollout. I built EduAssist to show what student-facing AI looks like when governance comes first: verifiable policy quotes, no-code rubrics that quality leads control directly, automatic PII masking, and structured helpdesk escalations that keep humans in charge of high-stakes decisions.
 
 ## Screens
 

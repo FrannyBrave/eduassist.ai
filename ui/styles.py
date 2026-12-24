@@ -161,40 +161,52 @@ div[data-baseweb="select"] span {
     font-size: 0.93rem;
 }
 
-/* KPI metric card */
+/* KPI metric card & responsive grid */
+.edu-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1.15rem;
+    align-items: stretch;
+}
 .edu-kpi {
     background: #FFFFFF;
     border: 1px solid #E2E8F0;
+    border-top: 3px solid #1B365D;
     border-radius: 12px;
-    padding: 1rem 1.1rem;
+    padding: 0.95rem 1.05rem;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-    min-height: 138px;
+    min-height: 126px;
     height: 100%;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    word-break: normal;
+    overflow-wrap: break-word;
 }
 .edu-kpi-label {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: #64748B;
     margin-bottom: 0.3rem;
     white-space: normal;
+    word-break: normal;
 }
 .edu-kpi-value {
-    font-size: clamp(1.25rem, 1.8vw, 1.6rem);
+    font-size: clamp(1.25rem, 1.7vw, 1.55rem);
     font-weight: 700;
     color: #0F172A;
     line-height: 1.18;
-    overflow-wrap: anywhere;
+    word-break: normal;
 }
 .edu-kpi-sub {
     font-size: 0.78rem;
     color: #475569;
     margin-top: 0.35rem;
     line-height: 1.35;
+    word-break: normal;
 }
 
 /* Status pills */

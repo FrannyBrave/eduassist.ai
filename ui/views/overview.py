@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import html
+
 import streamlit as st
 
 from eduassist.analytics import compute_operational_analytics
 from eduassist.config import AppConfig
 from eduassist.storage import SessionStore
-from ui.styles import pill, render_kpi_card
+from ui.styles import pill
 
 
 def render_overview(
@@ -48,18 +50,23 @@ def render_overview(
     session_stats = compute_operational_analytics(store, data_source_tier="recorded_session")
     opps = store.list_opportunities()
 
-    c1, c2, c3, c4, c5 = st.columns(5)
-    with c1:
-        render_kpi_card("Active Rubric", f"v{active_rubric.version}", f"{len(active_rubric.criteria)} criteria · Pass ≥ {active_rubric.passing_threshold:.0f}")
-    with c2:
-        render_kpi_card("Knowledge Base", f"{len(kb_active)}/{len(kb_all)}", "Active synthetic policy articles")
-    with c3:
-        render_kpi_card("Session Inquiries", str(session_stats.inquiry_volume), "Recorded in your isolated session")
-    with c4:
-        total_backlog = seeded_stats.review_backlog_count + session_stats.review_backlog_count
-        render_kpi_card("Open Review Queue", str(total_backlog), f"{session_stats.review_backlog_count} session · {seeded_stats.review_backlog_count} seeded demo")
-    with c5:
-        render_kpi_card("Product Opportunities", str(len(opps)), "RICE-prioritized backlog items")
+    total_backlog = seeded_stats.review_backlog_count + session_stats.review_backlog_count
+    kpi_items = [
+        ("Active Rubric", f"v{active_rubric.version}", f"{len(active_rubric.criteria)} criteria · Pass ≥ {active_rubric.passing_threshold:.0f}"),
+        ("Knowledge Base", f"{len(kb_active)}/{len(kb_all)}", "Active synthetic policy articles"),
+        ("Session Inquiries", str(session_stats.inquiry_volume), "Recorded in your isolated session"),
+        ("Open Review Queue", str(total_backlog), f"{session_stats.review_backlog_count} session · {seeded_stats.review_backlog_count} seeded demo"),
+        ("Product Opportunities", str(len(opps)), "RICE-prioritized backlog items"),
+    ]
+    kpi_cards_html = "".join(
+        f'<div class="edu-kpi">'
+        f'<div class="edu-kpi-label">{html.escape(lbl)}</div>'
+        f'<div class="edu-kpi-value">{html.escape(val)}</div>'
+        f'<div class="edu-kpi-sub">{html.escape(sub)}</div>'
+        f'</div>'
+        for lbl, val, sub in kpi_items
+    )
+    st.markdown(f'<div class="edu-kpi-grid">{kpi_cards_html}</div>', unsafe_allow_html=True)
 
     st.markdown("### Guided Role Walkthroughs")
     st.caption("Explore all four operational roles in one private workspace. Any edits you test stay isolated to your browser session.")
