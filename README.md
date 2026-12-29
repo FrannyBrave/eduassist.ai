@@ -24,6 +24,14 @@ Built by Francesca Djoufack · [github.com/FrannyBrave](https://github.com/Frann
 
 Most AI support demos focus on generating fast replies, which is rarely the hard part for education teams. The real challenge is earning enough trust to put an assistant in front of students when one fabricated quiz confirmation, leaked piece of personal data, or unauthorized deadline promise can derail a rollout. I built EduAssist to show what student-facing AI looks like when governance comes first: verifiable policy quotes, no-code rubrics that quality leads control directly, automatic PII masking, and structured helpdesk escalations that keep humans in charge of high-stakes decisions.
 
+## Who it's for
+
+Education support and quality teams who want AI answering students but need every answer held to their own policy before it goes out.
+
+## Key decision
+
+I let quality leads own the rubric without code and kept the original AI answer untouched in the review queue. That adds a review step, but it means a reviewer can always see what the model said and why it was corrected.
+
 ## Screens
 
 The app has five views: Overview, Student Support Assistant, Rubric & Workflow Studio, Human Review Queue, and Quality & Product Intelligence.
