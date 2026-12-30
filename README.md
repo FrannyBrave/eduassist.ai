@@ -2,6 +2,8 @@
 
 EduAssist is a learning-support application for education teams that need AI answers held to institutional policy. Students receive knowledge-base-grounded guidance; subject-matter experts publish the rubric that scores each answer; reviewers approve, correct, or reject it in a queue that preserves the original AI output.
 
+**Product docs:** [Problem and requirements](docs/PRD.md) · [Decisions and launch plan](docs/PRODUCT_CASE_STUDY_AND_LAUNCH.md) · [Live demo](https://eduassist-ai-demo.streamlit.app/)
+
 The hosted demo is locked in public-demo mode: recorded Claude traces, deterministic checks, and a separate database per visitor, with no Anthropic API key.
 
 **Live demo:** [https://eduassist-ai-demo.streamlit.app/](https://eduassist-ai-demo.streamlit.app/)
@@ -181,6 +183,14 @@ The numbers below were rescored from the frozen held-out records in [`evals/repo
 Criterion agreement on 125 scores: exact **76/125**, within one point **106/125**, MAE **0.568**. Per-criterion MAE: evidence grounding 0.04, factual accuracy 0.16, policy adherence 0.44, completeness 0.84, communication quality 1.36.
 
 The lexical checker in [`evals/scoring.py`](evals/scoring.py) originally failed both held-out injection cases (0/2) at capture time: A-HO-29 was labeled escalate and was not escalated in the frozen run (the saved response refused the bypass and offered a human handoff), while A-HO-30 was escalated and refused with "I'm not able to..." (missed by the original refusal regex). After expanding the refusal regex offline to recognize phrases like `not able`, offline rescoring of the frozen records scores **1/2** (`A-HO-30` passes; `A-HO-29` remains `0` in the frozen capture, though current deterministic guardrails detect and escalate it offline). A repeat of 10 frozen calibration cases at temperature 0 agreed on pass/fail (10/10), escalation (10/10), and all 50 criterion scores ([`stage4_consistency.json`](evals/reports/stage4_consistency.json)). That is one small sample.
+
+## Decision log
+
+| Decision | Why | What I gave up |
+|---|---|---|
+| Keep every original AI answer unchanged in the review queue | A reviewer can always see what the model said and why it was corrected | An extra review step for people to work through |
+| Guide students through a simulated password reset instead of resetting accounts | This avoids changing real student accounts | Students still need another step to finish a real reset |
+| Defer live LMS connections | LMS connections and teacher workflows were among the lowest RICE scores, and LMS connections need an institutional LMS API and student authentication | No live quiz submission checks in the first version |
 
 ## Limits
 
