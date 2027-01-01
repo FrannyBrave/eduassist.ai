@@ -56,7 +56,7 @@ The original conceptual case study ([original-concept-case-study.md](./original-
 ### Major Product Tradeoffs
 1. **Simulated vs. Live Password Resets:** Replaced live account mutations from the original concept with clearly labeled *Simulated Password-Reset Guidance* enforcing identity-verification rules without touching real accounts or sending external emails.
 2. **Cautious Escalation vs. Aggressive Deflection:** Fixed safety policies (`SAFE-01`–`SAFE-07`) always override rubric weights when their recognized patterns trigger—accepting slightly higher escalation volume rather than risking fabricated quiz confirmations or unauthorized extensions. Pattern-based detection is not exhaustive, which is why human review remains part of the design.
-3. **Deterministic Lexical Retrieval vs. Vector Database:** For an 18-article curated KB, BM25-inspired deterministic retrieval is transparent, zero-infra, and debuggable; semantic hybrid retrieval is deferred until KB scale justifies it (~200+ articles).
+3. **Deterministic Lexical Retrieval vs. Vector Database:** For an 18-article curated KB, BM25-inspired deterministic retrieval is transparent, zero-infra, and debuggable; semantic hybrid retrieval is deferred until KB scale justifies it (~200+ articles). The app later moved to hybrid retrieval by default.
 4. **Lightweight Product Intelligence vs. Full Issue Tracker:** Captures observed operational frequency separately from PM-estimated RICE inputs without turning the workspace into a Jira clone.
 
 ---
