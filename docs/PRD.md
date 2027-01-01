@@ -96,7 +96,7 @@ Scale: Reach (1–10), Impact (1–3), Confidence (0–100%), Effort (person-wee
 ### Key Product Tradeoffs Documented
 1. **Simulated vs. Automatic Password Reset:** The original concept included automatic password resets. For an unauthenticated synthetic portfolio product, executing account mutations or sending external emails would violate responsible security boundaries. Reframing this as a clearly labeled *Simulated Password-Reset Guidance & Escalation Workflow* teaches identity-verification rules (reset links only to account email on file; no identity override in chat) safely.
 2. **Cautious Escalation vs. Aggressive Deflection:** False confidence on grade/quiz issues harms students far more than a conservative human handoff. Critical policy triggers always escalate programmatically and cannot be overridden by rubric weights.
-3. **Deterministic Lexical Retrieval vs. Vector Database RAG:** A ~18-article curated synthetic KB does not justify vector database complexity. Deterministic BM25-style retrieval is 100% transparent, debuggable, and testable—and clearly distinguishes source existence from semantic support.
+3. **Hybrid Retrieval as the Default:** The app retrieves knowledge-base articles with hybrid search by default. It fuses BM25 lexical ranking with Qdrant cosine search over local FastEmbed vectors, then still checks that cited articles exist and that quotes appear in the source. Lexical-only retrieval remains available through configuration.
 4. **Lightweight Product Intelligence vs. Full Issue Tracker:** Product Intelligence provides structured pattern detection and a RICE-scored opportunity list without turning the app into a Jira clone.
 5. **Single-Workspace Role Navigation vs. Institutional RBAC:** Five clearly structured views allow hiring managers and reviewers to explore all journeys frictionlessly while disclosing the absence of institutional authentication.
 
@@ -112,6 +112,7 @@ Scale: Reach (1–10), Impact (1–3), Confidence (0–100%), Effort (person-wee
   4. `Human Review Queue`
   5. `Quality & Product Intelligence` (`Quality & Operational Analytics`, `Product Intelligence`)
 - Immutable versioned rubrics, deterministic score recalculation vs. explicit incompatible-change detection.
+- Hybrid retrieval (BM25 + Qdrant embeddings) as the default knowledge-base search.
 - Three-stage Hybrid AI Evaluation pipeline + fail-safe Public Demo Mode (zero API keys) + opt-in local Live Claude API Mode.
 - Session-isolated SQLite persistence with immutable AI outputs and separate human review records.
 - Reproducible offline evaluation harness (`evals/`) with frozen synthetic Dev/Held-Out splits (Dataset A: ~45 cases; Dataset B: ~35 cases).
@@ -127,7 +128,7 @@ Scale: Reach (1–10), Impact (1–3), Confidence (0–100%), Effort (person-wee
 
 ## 6. Core User Journeys
 
-1. **Journey 1 — Student Routine Support & Grounded Verification:** Student asks a how-to question → System classifies intent, retrieves active KB articles, generates cited answer → Hybrid Evaluator verifies citations, quote match, policy adherence, and rubric score → Passes without escalation → Logged to Analytics.
+1. **Journey 1 — Student Routine Support & Grounded Verification:** Student asks a how-to question → System classifies intent, retrieves active KB articles with hybrid retrieval by default, generates cited answer → Hybrid Evaluator verifies citations, quote match, policy adherence, and rubric score → Passes without escalation → Logged to Analytics.
 2. **Journey 2 — Exam-Week Quiz Blocker (Jordan's Scenario) & Mandatory Escalation:** Student reports a quiz stuck at Submit before an 11:59pm deadline → Deterministic guardrails detect unavailable institutional quiz-status / deadline risk → Assistant provides safe immediate troubleshooting tips without inventing submission status, and automatically creates a clearly labeled simulated Priority Escalation Ticket with full transcript → Routed to Human Review Queue.
 3. **Journey 3 — SME Rubric Authoring, Versioning & Impact Comparison:** Quality Lead edits criterion weights, threshold, or mandatory-fail rules in Rubric & Workflow Studio → Validation enforces 100% weight sum and schema integrity → Publishes immutable `v2` (historical `v1` evaluations stay untouched) → Runs Comparison view: sees live deterministic recalculation when criteria/scales are compatible, or a clear notice that a new live AI evaluation is required when instructions/criteria/scales changed.
 4. **Journey 4 — Human Review → Evaluator Calibration → Product Opportunity:** Support Specialist opens escalated/failed interaction in Human Review Queue → Inspects transcript, cited KB text, and criterion scores → Records response outcome (`Approved` / `Rejected` / `Corrected`) AND an **explicit Evaluator Agreement judgment** (`Agree` / `Partially Agree` / `Disagree`) + notes → Product Manager views recurring friction & KB gaps in Product Intelligence and promotes a RICE-scored Product Opportunity.
@@ -138,7 +139,7 @@ Scale: Reach (1–10), Impact (1–3), Confidence (0–100%), Effort (person-wee
 
 ### Functional Requirements
 - **FR-01 (Multi-Turn Support Chat):** Maintain conversation context across turns, track intent, display execution-mode badge, and offer 6 preconfigured scenarios.
-- **FR-02 (Knowledge Retrieval & Citation Validation):** Retrieve ranked active KB articles, verify cited article IDs exist and are enabled, verify quoted evidence substrings against source text, and record source version snapshots.
+- **FR-02 (Knowledge Retrieval & Citation Validation):** Retrieve ranked active KB articles with hybrid retrieval by default (BM25 fused with Qdrant vector search), verify cited article IDs exist and are enabled, verify quoted evidence substrings against source text, and record source version snapshots.
 - **FR-03 (Simulated Password Reset & Safe Actions):** Handle password-reset inquiries via clearly labeled simulated guidance/ticket flows without mutating accounts.
 - **FR-04 (Fixed Safety Policies vs. Configurable Workflow Rules):** Enforce fixed programmatic safety policies (deterministic when a recognized pattern triggers; detection coverage is pattern-based and not exhaustive) (grade disputes, private student records, deadline exceptions, distressed student, prompt injection, unsupported account mutation) separately from configurable business workflow rules (supported categories, optional escalation triggers, minimum score threshold, evidence requirement).
 - **FR-05 (Simulated Ticket Creation):** Generate structured simulated escalation tickets containing full conversation context, escalation reason(s), priority, and timestamp.
@@ -200,7 +201,7 @@ Every metric in EduAssist AI carries an explicit denominator and data-source lab
 
 ### Post-MVP Roadmap
 - **Phase 2 (Pilot Readiness):** Read-only LMS/SIS connectors (quiz submission status, assignment deadlines), institutional SSO/RBAC, live student CSAT pulse, and supervisor QA calibration workflows.
-- **Phase 3 (Scale & Expansion):** Instructor/teacher support workflows, semantic hybrid retrieval (lexical + embeddings) if KB exceeds ~200 articles, multilingual evaluation rubrics, and scheduled drift monitoring.
+- **Phase 3 (Scale & Expansion):** Instructor/teacher support workflows, multilingual evaluation rubrics, and scheduled drift monitoring.
 
 ### Proposed Business Model & Adoption Plan *(Hypothetical Commercial Framing)*
 - **Target Buyer:** VP/Director of Online Learning or Head of Student Success; IT Security and Support Lead as key evaluators.

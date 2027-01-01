@@ -1,10 +1,10 @@
 # EduAssist
 
-EduAssist is a learning-support application for education teams that need AI answers held to institutional policy. Students receive knowledge-base-grounded guidance; subject-matter experts publish the rubric that scores each answer; reviewers approve, correct, or reject it in a queue that preserves the original AI output.
+EduAssist is a learning-support application for education teams that need AI answers held to institutional policy. Each question follows a fixed pipeline: retrieve knowledge-base articles, write an answer, then evaluate it. Hybrid retrieval is the default. Subject-matter experts publish the rubric that scores each answer. Reviewers approve, correct, or reject it in a queue that preserves the original AI output. The student sees the answer when the turn finishes; review happens afterward.
 
 **Product docs:** [Problem and requirements](docs/PRD.md) · [Decisions and launch plan](docs/PRODUCT_CASE_STUDY_AND_LAUNCH.md) · [Live demo](https://eduassist-ai-demo.streamlit.app/)
 
-The hosted demo is locked in public-demo mode: recorded Claude traces, deterministic checks, and a separate database per visitor, with no Anthropic API key.
+The hosted demo is locked in public-demo mode: recorded Claude traces, deterministic checks, and a separate database per visitor, with no Anthropic API key. Reviewers should try the preset scenarios. Custom questions fall back to rules.
 
 **Live demo:** [https://eduassist-ai-demo.streamlit.app/](https://eduassist-ai-demo.streamlit.app/)
 
@@ -28,7 +28,7 @@ Most AI support demos focus on generating fast replies, which is rarely the hard
 
 ## Who it's for
 
-Education support and quality teams who want AI answering students but need every answer held to their own policy before it goes out.
+Education support and quality teams who want AI answering students while holding those answers to institutional policy.
 
 ## Key decision
 
@@ -54,16 +54,22 @@ The app has five views: Overview, Student Support Assistant, Rubric & Workflow S
 
 ## What it does
 
+The support pipeline is fixed: retrieve, answer, then evaluate. The orchestrator always runs those steps in that order.
+
+1. **Retrieve.** Hybrid retrieval is the default. It fuses BM25 lexical ranking with Qdrant vector search over the knowledge base.
+2. **Answer.** In live mode, Claude Haiku 4.5 writes the answer from the retrieved articles. The public demo replays recorded Claude output for the six preset scenarios. Custom questions in the public demo fall back to rules.
+3. **Evaluate.** Deterministic checks run first. When a live or recorded assessment is available, Claude Sonnet 4.6 then scores the answer against the active rubric.
+
+The student sees the answer in the chat as soon as the turn finishes. Human review happens afterward in a separate queue.
+
 ```mermaid
 flowchart LR
-    UI["Streamlit"] --> ORCH["Support orchestrator"]
-    KB["Knowledge base"] --> ORCH
-    ORCH --> SAFE["Fixed safety checks"]
-    ORCH --> RESP["Claude response or recorded trace"]
-    RUB["Versioned rubric"] --> EVAL["Hybrid evaluation"]
-    SAFE --> EVAL
-    RESP --> EVAL
-    EVAL --> REV["Human review"]
+    UI["Streamlit"] --> RET["Retrieve"]
+    KB["Knowledge base"] --> RET
+    RET --> ANS["Answer"]
+    ANS --> EVAL["Evaluate"]
+    RUB["Versioned rubric"] --> EVAL
+    EVAL --> REV["Human review queue"]
     REV --> DB["Session-isolated SQLite"]
 ```
 
@@ -83,7 +89,7 @@ Offline datasets, runners, and frozen reports live in [`evals/`](evals/README.md
 
 ### Human review
 
-The queue keeps the student inquiry, the AI response, source snapshots, and the rubric scorecard separate from the review. A review records a disposition (`approved`, `corrected`, or `rejected`) and, independently, evaluator agreement (`agree`, `partially_agree`, or `disagree`). Reviews are append-only.
+The queue keeps the student inquiry, the AI response, source snapshots, and the rubric scorecard separate from the review. Reviewers can approve, correct, or reject an answer. A review records that disposition and, independently, evaluator agreement (`agree`, `partially_agree`, or `disagree`). The original AI response is preserved. Reviews are append-only. Escalated, failed, or deterministically flagged turns enter the queue. The student still sees the answer when the turn finishes.
 
 ### Safety
 
@@ -107,9 +113,9 @@ Student inquiries pass through pattern-based PII masking (`redact_pii`) before s
 
 ### Retrieval
 
-Hybrid retrieval fuses BM25 with Qdrant cosine search over local FastEmbed vectors (`BAAI/bge-small-en-v1.5`, 384 dimensions). The default index is in-memory. `EDUASSIST_QDRANT_URL` points at an external Qdrant instance when one is configured. Chunks keep parent article offsets so verbatim quote checks still run against the article. Disabled articles are filtered out, and the index rebuilds when the corpus changes.
+Hybrid retrieval is the default. It fuses BM25 with Qdrant cosine search over local FastEmbed vectors (`BAAI/bge-small-en-v1.5`, 384 dimensions). Lexical-only or vector-only retrieval can be selected with `EDUASSIST_RETRIEVAL_MODE`. The default index is in-memory. `EDUASSIST_QDRANT_URL` points at an external Qdrant instance when one is configured. Chunks keep parent article offsets so verbatim quote checks still run against the article. Disabled articles are filtered out, and the index rebuilds when the corpus changes.
 
-On the checked-in benchmark ([`evals/reports/retrieval_benchmark.json`](evals/reports/retrieval_benchmark.json)), hybrid retrieval over all 69 cases reaches Recall@1 **0.882**, Recall@3 **0.902**, and out-of-scope rejection **1.000**, compared with lexical BM25 at **0.784**, **0.824**, and **0.800**. On the paraphrase split, hybrid Recall@1 is **0.833** and lexical Recall@1 is **0.500**. CI reruns these gates on every push and pull request.
+On the checked-in benchmark ([`evals/reports/retrieval_benchmark.json`](evals/reports/retrieval_benchmark.json)), hybrid retrieval reaches Recall@1 **0.882** and Recall@3 **0.902** on 51 positive cases, and out-of-scope rejection **1.000** on 15 negative cases, compared with lexical BM25 at **0.784**, **0.824**, and **0.800**. On the paraphrase split, hybrid Recall@1 is **0.833** and lexical Recall@1 is **0.500**. CI reruns these gates on every push and pull request.
 
 Quality analytics keep four sources separate: the current session, seeded synthetic history, the frozen Stage 4 benchmarks, and proposed institutional KPIs. Product intelligence can turn recurring friction into a RICE-scored opportunity. Observed frequency stays separate from the reach, impact, confidence, and effort estimates.
 
@@ -153,6 +159,16 @@ ANTHROPIC_API_KEY=your-key
 ```
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs Ruff, `pytest -q` with the public-demo lock, `python -m evals.run_retrieval_eval --check-gates`, and `pip-audit --strict --ignore-vuln CVE-2026-137940` on Python 3.12 (`CVE-2026-137940` is an unpatched upstream Pillow `ImageMath`/TIFF advisory; EduAssist does not decode user TIFF images or call `PIL.ImageMath`).
+
+## Evaluation setup
+
+Claude Haiku 4.5 writes the answers. Claude Sonnet 4.6 evaluates them against a rubric that subject-matter experts can edit. Deterministic code checks run first: every citation must exist, and every quote must appear in the source.
+
+On the 25 evaluator-calibration answers, code checks alone caught 10 of 15 defective answers. The combined evaluation caught all 15 and passed all 10 acceptable answers.
+
+Across 30 questions, mean calculated cost was about $0.020 and mean model time was about 19 seconds per answer. Most of both went to the evaluator.
+
+These figures come from the frozen held-out run in [`evals/reports/stage4_heldout.json`](evals/reports/stage4_heldout.json) and match the tables below. The data is synthetic and author-labeled. The evals are offline runs. Drift monitoring and multilingual rubrics are roadmap items.
 
 ## Measured evaluation
 
@@ -200,6 +216,7 @@ Reviewer identity is self-declared. There is no institutional single sign-on. Th
 
 - [Product requirements](docs/PRD.md)
 - [Architecture, data model, and evaluation specification](docs/ARCHITECTURE_AND_EVALUATION.md)
+- [Evaluation setup](#evaluation-setup)
 - [Evaluation harness](evals/README.md)
 - [Case study and launch notes](docs/PRODUCT_CASE_STUDY_AND_LAUNCH.md)
 - [Original concept note](docs/original-concept-case-study.md)
