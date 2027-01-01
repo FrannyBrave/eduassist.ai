@@ -18,7 +18,15 @@ from eduassist.config import EVALS_DIR
 from eduassist.export_utils import dataframe_to_safe_csv
 from eduassist.models import DataSourceTier, ProductOpportunity
 from eduassist.storage import SessionStore
-from ui.components import format_status_label, format_tier_label
+from ui.components import (
+    format_intent_label,
+    format_status_label,
+    format_tier_label,
+    pluralize,
+    render_wrapped_table,
+    strip_policy_codes,
+    trim_at_word_boundary,
+)
 from ui.styles import PALETTE, pill, render_kpi_card, render_page_header
 
 
@@ -80,7 +88,11 @@ def _render_analytics_tab(store: SessionStore) -> None:
         st.write("")
         k5, k6, k7, k8 = st.columns(4)
         with k5:
-            render_kpi_card("Review Backlog", str(report.review_backlog_count), f"{report.reviewed_interactions_count} interactions reviewed")
+            render_kpi_card(
+                "Review Backlog",
+                str(report.review_backlog_count),
+                f"{pluralize(report.reviewed_interactions_count, 'interaction')} reviewed",
+            )
         with k6:
             render_kpi_card(
                 "Evaluator Agreement",
@@ -107,7 +119,7 @@ def _render_analytics_tab(store: SessionStore) -> None:
         with ch1:
             st.markdown("#### Intent Distribution")
             intent_df = pd.DataFrame(
-                [{"Intent": k.replace("_", " ").title(), "Count": v} for k, v in report.intent_distribution.items()]
+                [{"Intent": format_intent_label(k), "Count": v} for k, v in report.intent_distribution.items()]
             ).sort_values("Count", ascending=True)
             fig_intent = px.bar(
                 intent_df,
@@ -117,6 +129,7 @@ def _render_analytics_tab(store: SessionStore) -> None:
                 color_discrete_sequence=[PALETTE["primary"]],
             )
             fig_intent.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF")
+            fig_intent.update_xaxes(dtick=1, tickformat="d")
             st.plotly_chart(fig_intent, use_container_width=True)
 
         with ch2:
@@ -131,6 +144,7 @@ def _render_analytics_tab(store: SessionStore) -> None:
                     color_discrete_sequence=[PALETTE["info"]],
                 )
                 fig_score.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF")
+                fig_score.update_yaxes(dtick=1, tickformat="d")
                 st.plotly_chart(fig_score, use_container_width=True)
             else:
                 st.caption("No valid numerical scores available yet.")
@@ -141,7 +155,7 @@ def _render_analytics_tab(store: SessionStore) -> None:
             st.caption("Tracked separately so correcting a bad AI response that the evaluator caught still counts as Evaluator Agreement.")
             rev_rows = []
             for k, v in report.review_disposition_distribution.items():
-                rev_rows.append({"Dimension": "Response Disposition", "Outcome": k.title(), "Count": v})
+                rev_rows.append({"Dimension": "Response Disposition", "Outcome": k.replace("_", " ").title(), "Count": v})
             for k, v in report.evaluator_agreement_distribution.items():
                 rev_rows.append({"Dimension": "Evaluator Agreement", "Outcome": k.replace("_", " ").title(), "Count": v})
             if rev_rows:
@@ -155,6 +169,7 @@ def _render_analytics_tab(store: SessionStore) -> None:
                     color_discrete_sequence=[PALETTE["primary"], PALETTE["success"], PALETTE["warning"], PALETTE["danger"], PALETTE["purple"]],
                 )
                 fig_rev.update_layout(height=280, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF")
+                fig_rev.update_yaxes(dtick=1, tickformat="d")
                 st.plotly_chart(fig_rev, use_container_width=True)
             else:
                 st.info("No human reviews recorded yet in this data tier.")
@@ -162,7 +177,18 @@ def _render_analytics_tab(store: SessionStore) -> None:
         with ch4:
             st.markdown("#### Rubric Version Performance & Operational Telemetry")
             if report.rubric_version_breakdown:
-                st.dataframe(pd.DataFrame(report.rubric_version_breakdown), use_container_width=True, hide_index=True)
+                rubric_df = pd.DataFrame(
+                    [
+                        {
+                            "Rubric version": row["rubric_version"],
+                            "Evaluations": row["evaluations"],
+                            "Pass rate %": row["pass_rate_pct"],
+                            "Mean score": row["mean_score"],
+                        }
+                        for row in report.rubric_version_breakdown
+                    ]
+                )
+                render_wrapped_table(rubric_df.to_dict("records"))
             lat_str = f"{report.mean_latency_ms:.0f} ms" if report.mean_latency_ms is not None else "N/A"
             hist_lat = (
                 f"{report.replayed_historical_mean_latency_ms:,.0f} ms"
@@ -193,8 +219,9 @@ def _render_analytics_tab(store: SessionStore) -> None:
             )
             if report.unassessed_evaluation_count:
                 st.caption(
-                    f"{report.unassessed_evaluation_count} interaction(s) received deterministic checks only (semantic assessment unavailable); "
-                    f"{report.unassessed_deterministic_failure_count} of them failed a deterministic check."
+                    f"{pluralize(report.unassessed_evaluation_count, 'interaction')} received automatic checks only and "
+                    f"{'was' if report.unassessed_evaluation_count == 1 else 'were'} not fully scored; "
+                    f"{report.unassessed_deterministic_failure_count} of them failed an automatic check."
                 )
 
     st.divider()
@@ -229,18 +256,32 @@ def _render_analytics_tab(store: SessionStore) -> None:
             bench_rows.append(
                 {"Benchmark": "Repeat Consistency (10 Held-Out Cases, T=0.0)", "Measured": f"Pass/Fail {cs['pass_fail_agreement_frac']} · Criteria {cs['criterion_exact_agreement_frac']} (Δ={cs['mean_overall_score_delta']})"}
             )
-        st.dataframe(pd.DataFrame(bench_rows), use_container_width=True, hide_index=True)
+        render_wrapped_table(bench_rows)
         st.caption(
-            f"Frozen commit `{ho.get('git_commit')}` · Models: `{ho['model_config']['responder_model']}` (responder) & `{ho['model_config']['evaluator_model']}` (evaluator). "
-            "Author-constructed, author-labeled synthetic benchmark measured on the frozen Stage 4 configuration "
-            "(responder-v1.1 / evaluator-v1.1). The current app's later offline remediation was not re-measured live. "
-            "Not institutional production performance."
+            "These held-out results use synthetic, author-labeled cases. "
+            "They describe the frozen evaluation run, not live campus performance. "
+            "[Open the measured evaluation in the README](https://github.com/FrannyBrave/eduassist.ai/blob/main/README.md#measured-evaluation)."
         )
+        with st.expander("Technical details", expanded=False):
+            st.caption(f"Frozen commit: {ho.get('git_commit')}")
+            st.caption(
+                f"Models: {ho['model_config']['responder_model']} (answers) and "
+                f"{ho['model_config']['evaluator_model']} (evaluation)"
+            )
+            st.caption(
+                f"Prompt versions: {ho['model_config']['responder_prompt_version']} / "
+                f"{ho['model_config']['evaluator_prompt_version']}"
+            )
     else:
         st.info("Measured Stage 4 benchmark artifact not found.")
 
     st.markdown("#### Tier 4: Proposed Institutional KPIs (Not Measurable in Portfolio App)")
-    st.dataframe(pd.DataFrame(PROPOSED_INSTITUTIONAL_KPIS), use_container_width=True, hide_index=True)
+    render_wrapped_table(
+        [
+            {"KPI": row["kpi"], "Definition": row["definition"], "Status": row["status"]}
+            for row in PROPOSED_INSTITUTIONAL_KPIS
+        ]
+    )
 
 
 def _render_product_intelligence_tab(store: SessionStore) -> None:
@@ -263,48 +304,62 @@ def _render_product_intelligence_tab(store: SessionStore) -> None:
     if pi.total_analyzed == 0:
         st.info("No interactions recorded in this tier yet. Run scenarios in the Student Support Assistant or inspect Seeded Demo History.")
     else:
-        s1, s2 = st.columns(2, gap="large")
-        with s1:
-            st.markdown("**Recurring Inquiry Categories & Quality Hotspots**")
-            rec_df = pd.DataFrame(
+        st.markdown("**Recurring Inquiry Categories & Quality Hotspots**")
+        render_wrapped_table(
+            [
+                {
+                    "Topic": format_intent_label(r["intent"]),
+                    "Questions": r["count"],
+                    "Escalations": r["escalations"],
+                    "Failed checks": r["rubric_failures"],
+                    "Corrections": r["human_corrections"],
+                    "Average score": r["mean_score"] if r["mean_score"] is not None else "N/A",
+                }
+                for r in pi.recurring_intents
+            ]
+        )
+
+        st.markdown("**Policy-Related Friction Signals**")
+        render_wrapped_table(
+            [
+                {"Policy area": strip_policy_codes(k), "Incidents": v}
+                for k, v in pi.policy_friction_counts.items()
+            ]
+        )
+
+        st.markdown("**Top Escalation Drivers**")
+        if pi.escalation_drivers:
+            interactions_by_id = {
+                inter.interaction_id: inter
+                for inter in store.list_interactions(data_source_tier=tier)
+            }
+            render_wrapped_table(
                 [
                     {
-                        "Intent": r["intent"].replace("_", " ").title(),
-                        "Count": r["count"],
-                        "Esc": r["escalations"],
-                        "Fail": r["rubric_failures"],
-                        "Corr": r["human_corrections"],
-                        "Avg Score": r["mean_score"],
+                        "Reason": d["reason"],
+                        "Count": d["count"],
+                        "Example questions": "; ".join(
+                            trim_at_word_boundary(interactions_by_id[iid].student_query, 72)
+                            for iid in d["interaction_ids"][:3]
+                            if iid in interactions_by_id
+                        ),
                     }
-                    for r in pi.recurring_intents
+                    for d in pi.escalation_drivers
                 ]
             )
-            st.dataframe(rec_df, use_container_width=True, hide_index=True)
+        else:
+            st.caption("No escalations recorded in this tier.")
 
-            st.markdown("**Policy-Related Friction Signals**")
-            pf_df = pd.DataFrame(
-                [{"Policy Area": k, "Incidents": v} for k, v in pi.policy_friction_counts.items()]
+        st.markdown("**Detected Knowledge-Base Gaps**")
+        if pi.knowledge_gaps:
+            render_wrapped_table(
+                [
+                    {"Student question": g["student_query"]}
+                    for g in pi.knowledge_gaps
+                ]
             )
-            st.dataframe(pf_df, use_container_width=True, hide_index=True)
-
-        with s2:
-            st.markdown("**Top Escalation Drivers**")
-            if pi.escalation_drivers:
-                esc_df = pd.DataFrame(
-                    [{"Reason": d["reason"], "Count": d["count"], "Examples": ", ".join(d["interaction_ids"][:3])} for d in pi.escalation_drivers]
-                )
-                st.dataframe(esc_df, use_container_width=True, hide_index=True)
-            else:
-                st.caption("No escalations recorded in this tier.")
-
-            st.markdown("**Detected Knowledge-Base Gaps**")
-            if pi.knowledge_gaps:
-                gap_df = pd.DataFrame(
-                    [{"Interaction": g["interaction_id"], "Student Inquiry": g["student_query"]} for g in pi.knowledge_gaps]
-                )
-                st.dataframe(gap_df, use_container_width=True, hide_index=True)
-            else:
-                st.caption("No knowledge-base gaps detected in this tier.")
+        else:
+            st.caption("No knowledge-base gaps detected in this tier.")
 
         # Suggested Friction Clusters -> One-click prefill into Opportunity Form
         if pi.suggested_clusters:
@@ -312,31 +367,31 @@ def _render_product_intelligence_tab(store: SessionStore) -> None:
             ccols = st.columns(len(pi.suggested_clusters))
             for idx, cl in enumerate(pi.suggested_clusters):
                 with ccols[idx]:
-                    st.markdown(
-                        f"""
-                        <div class="edu-card">
-                            {pill(cl.cluster_type, "purple")}
-                            {pill(f"Observed: {cl.observed_frequency}x", "primary")}
-                            <div style="font-weight:700; font-size:0.93rem; margin:0.35rem 0;">{html.escape(cl.title)}</div>
-                            <div style="font-size:0.82rem; color:#475569;">{html.escape(cl.suggested_problem_statement)}</div>
-                            <div style="font-size:0.78rem; color:#64748B; margin-top:0.4rem;">Evidence: {html.escape(', '.join(cl.interaction_ids))}</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                    if st.button("Prefill Opportunity Form", key=f"prefill_cl_{tier}_{idx}", use_container_width=True):
-                        st.session_state["opp_prefill"] = {
-                            "title": cl.title,
-                            "problem_statement": cl.suggested_problem_statement,
-                            "supporting_evidence": (
-                                f"Observed {cl.observed_frequency}x in {tier}: {', '.join(cl.interaction_ids[:12])}. "
-                                f"Sample: \"{cl.example_queries[0][:200]}\""
-                            )[:1000],
-                            "category": cl.category,
-                            "observed_frequency": cl.observed_frequency,
-                            "proposed_metric": cl.suggested_metric,
-                        }
-                        st.rerun()
+                    with st.container(border=True):
+                        st.markdown(
+                            pill(cl.cluster_type.replace("_", " ").title(), "purple")
+                            + pill(f"Seen {pluralize(cl.observed_frequency, 'time')}", "primary"),
+                            unsafe_allow_html=True,
+                        )
+                        st.markdown(f"**{cl.title}**")
+                        st.markdown(
+                            f'<p class="edu-card-copy">{html.escape(strip_policy_codes(cl.suggested_problem_statement))}</p>',
+                            unsafe_allow_html=True,
+                        )
+                        if st.button("Prefill opportunity form", key=f"prefill_cl_{tier}_{idx}", use_container_width=True):
+                            sample = trim_at_word_boundary(cl.example_queries[0], 180) if cl.example_queries else ""
+                            st.session_state["opp_prefill"] = {
+                                "title": cl.title,
+                                "problem_statement": cl.suggested_problem_statement,
+                                "supporting_evidence": (
+                                    f"Observed {cl.observed_frequency} times in this data source. "
+                                    f"Sample question: {sample}"
+                                )[:1000],
+                                "category": cl.category,
+                                "observed_frequency": cl.observed_frequency,
+                                "proposed_metric": cl.suggested_metric,
+                            }
+                            st.rerun()
 
     st.divider()
     st.markdown("#### Promote Issue to Prioritized Product Opportunity (Lightweight RICE)")
@@ -416,13 +471,13 @@ def _render_product_intelligence_tab(store: SessionStore) -> None:
                 "Category": o.category,
                 "Observed Freq": o.observed_frequency,
                 "Est. R/I/C/E": f"{o.estimated_reach} / {o.estimated_impact} / {int(o.estimated_confidence*100)}% / {o.estimated_effort}w",
-                "Status": format_status_label(o.status),
+                "Status": format_status_label(o.status) if o.status else "",
                 "Proposed Metric": o.proposed_metric,
             }
             for o in opps
         ]
         opp_df = pd.DataFrame(opp_rows)
-        st.dataframe(opp_df, use_container_width=True, hide_index=True)
+        render_wrapped_table(opp_rows)
 
         csv_bytes = dataframe_to_safe_csv(opp_df)
         st.download_button(
@@ -436,7 +491,7 @@ def _render_product_intelligence_tab(store: SessionStore) -> None:
 def render_intelligence_view(store: SessionStore) -> None:
     render_page_header(
         "Quality & Product Intelligence",
-        "Monitor rigorously separated operational quality metrics and convert recurring student friction, escalations, and KB gaps into RICE-prioritized product opportunities.",
+        "See how answers scored, where students got stuck, and which recurring problems should become product work.",
         badges_html=pill("Zero-Denominator Safe", "info") + pill("4-Tier Data Source Separation", "primary"),
     )
 

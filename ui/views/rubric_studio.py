@@ -17,7 +17,7 @@ from eduassist.rubric_engine import (
     recalculate_evaluation_under_rubric,
 )
 from eduassist.storage import SessionStore
-from ui.components import format_intent_label, render_evaluation_card
+from ui.components import format_intent_label, format_local_datetime, pluralize, render_evaluation_card, trim_at_word_boundary
 from ui.styles import pill, render_page_header
 
 
@@ -80,7 +80,7 @@ def _render_rubrics_tab(store: SessionStore, config: AppConfig) -> None:
                 <div>
                     {pill(f"Version v{active.version}", "primary")}
                     {pill(f"Passing Threshold: {active.passing_threshold:.0f}/100", "info")}
-                    {pill(f"{len(versions)} Immutable Version(s)", "neutral")}
+                    {pill(pluralize(len(versions), "immutable version"), "neutral")}
                 </div>
             </div>
         </div>
@@ -318,14 +318,14 @@ def _render_rubrics_tab(store: SessionStore, config: AppConfig) -> None:
     else:
         cmp1, cmp2 = st.columns([1.8, 1.2])
         inter_options = {
-            f"{i.interaction_id} · {format_intent_label(i.intent)}: {i.student_query[:56]}": i.interaction_id
+            f"{format_intent_label(i.intent)}: {trim_at_word_boundary(i.student_query, 56)}": i.interaction_id
             for i in all_interactions
         }
         with cmp1:
             chosen_inter_label = st.selectbox("Select Interaction to Compare", options=list(inter_options.keys()), key="cmp_inter_sel")
             chosen_inter_id = inter_options[chosen_inter_label]
         with cmp2:
-            ver_options = {f"Rubric v{v.version}: {v.change_note[:38]}": v.version for v in versions}
+            ver_options = {f"Rubric v{v.version}: {trim_at_word_boundary(v.change_note, 38)}": v.version for v in versions}
             chosen_ver_label = st.selectbox("Compare Against Rubric Version", options=list(ver_options.keys()), key="cmp_ver_sel")
             target_ver_num = ver_options[chosen_ver_label]
 
@@ -380,7 +380,10 @@ def _render_rubrics_tab(store: SessionStore, config: AppConfig) -> None:
             f"<em>{html.escape(v.change_note)}</em> &nbsp; {status_p}",
             unsafe_allow_html=True,
         )
-        with st.expander(f"Inspect v{v.version} criteria ({len(v.criteria)} criteria · created {v.created_at})", expanded=False):
+        with st.expander(
+            f"Inspect v{v.version} criteria ({pluralize(len(v.criteria), 'criterion', 'criteria')} · created {format_local_datetime(v.created_at)})",
+            expanded=False,
+        ):
             st.json(v.model_dump())
 
 
@@ -531,9 +534,8 @@ def _render_workflow_rules_tab(store: SessionStore) -> None:
 def render_rubric_studio(store: SessionStore, config: AppConfig) -> None:
     render_page_header(
         "Rubric & Workflow Studio",
-        "No-code configuration workspace for Subject-Matter Experts and Quality Leads to govern assessment criteria, knowledge sources, and workflow rules.",
-        badges_html=pill(f"Active Rubric v{store.get_active_rubric().version}", "primary")
-        + pill(f"Workflow Rules v{store.get_workflow_rules().version}", "info"),
+        "Quality leads can set scoring standards, knowledge articles, and workflow rules without writing code.",
+        badges_html=pill("Quality lead workspace", "primary"),
     )
 
     tab_rubrics, tab_kb, tab_rules = st.tabs(

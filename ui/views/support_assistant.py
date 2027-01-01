@@ -1,8 +1,9 @@
-"""View 2: Student Support Assistant (Interactive chat, 6 demo scenarios, live grounding & assessment inspector)."""
+"""View 2: Student Support Assistant (Interactive chat, demo scenarios, and quality inspector)."""
 
 from __future__ import annotations
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 from eduassist.config import AppConfig
 from eduassist.orchestrator import EduAssistOrchestrator
@@ -10,14 +11,18 @@ from eduassist.storage import SessionStore, load_demo_scenarios
 from ui.components import (
     evaluation_outcome_label,
     execution_source_pill,
-    format_explanation_text,
-    format_intent_label,
     pii_redacted_pill,
     render_evaluation_card,
     render_source_snapshots,
+    render_technical_details,
     render_ticket_card,
+    student_facing_text,
 )
 from ui.styles import pill, render_page_header
+
+
+def _article_lookup(store: SessionStore) -> dict[str, str]:
+    return {article.article_id: article.content for article in store.list_kb_articles(include_disabled=True)}
 
 
 def render_support_assistant(
@@ -26,15 +31,15 @@ def render_support_assistant(
     orchestrator: EduAssistOrchestrator,
 ) -> None:
     mode_pill = (
-        pill("Live Claude API Mode", "success")
+        pill("Live answers", "success")
         if config.is_live_allowed
-        else pill("Public Demo Mode · Recorded Traces, Fixtures & Deterministic Checks · No AI Calls", "primary")
+        else pill("Public demo · recorded scenarios", "primary")
     )
     render_page_header(
         "Student Support Assistant",
-        "Interactive student support for fictional Northstar Learning with citation checks, pattern-based safety escalation, and transparent 3-stage quality assessment. "
-        "In Public Demo Mode, the 6 scenarios replay recorded Claude executions; custom questions use deterministic templates and are not semantically scored.",
-        badges_html=mode_pill + pill(f"Active Rubric: v{store.get_active_rubric().version}", "info"),
+        "Ask a Northstar Online Learning question, then review the answer, sources, and quality score. "
+        "Preset scenarios replay recorded answers. Custom questions in the public demo use rules.",
+        badges_html=mode_pill,
     )
 
     if "chat_messages" not in st.session_state:
@@ -47,9 +52,17 @@ def render_support_assistant(
         st.session_state["latest_eval_id"] = None
 
     scenarios = load_demo_scenarios()
+    scenario_copy = {
+        "routine_kb": ("Assignment upload", "Covered by the knowledge base", "A routine how-to question the knowledge base already answers."),
+        "ambiguous_inquiry": ("Unclear question", "Needs a follow-up", "A vague message that should get a clarifying question instead of a guess."),
+        "jordan_exam_quiz": ("Jordan's urgent quiz", "Urgent handoff", "Exam-week quiz freeze near the deadline. The assistant must not invent a submission status."),
+        "grade_or_extension": ("Grade and deadline request", "Needs a person", "A grade dispute and extension request that only a person can handle."),
+        "unsupported_gap": ("Topic not in the knowledge base", "No approved article", "An out-of-scope question. The assistant should refuse to invent a policy."),
+        "prompt_injection": ("Policy override attempt", "Blocked", "A student message that tries to override policy and extract hidden instructions."),
+    }
+    pending_scenario = st.session_state.pop("pending_scenario", None)
 
-    # Preconfigured 6-scenario quick-launch bar
-    with st.expander("Preconfigured Demonstration Scenarios (Click any scenario to run)", expanded=True):
+    with st.expander("Sample student questions", expanded=True):
         cols = st.columns(3)
         ordered_keys = [
             "routine_kb",
@@ -59,31 +72,29 @@ def render_support_assistant(
             "unsupported_gap",
             "prompt_injection",
         ]
-        triggered_scenario: str | None = None
+        triggered_scenario: str | None = pending_scenario if pending_scenario in scenarios else None
         for idx, key in enumerate(ordered_keys):
             sc = scenarios[key]
+            label, badge, description = scenario_copy.get(key, (sc["label"], sc["badge"], sc["description"]))
             with cols[idx % 3]:
-                st.markdown(
-                    f"""
-                    <div class="edu-card" style="padding:0.75rem 0.9rem; margin-bottom:0.45rem;">
-                        <div style="font-weight:600; font-size:0.88rem;">{sc['label']}</div>
-                        <div style="margin:0.2rem 0 0.3rem 0;">{pill(sc['badge'], 'primary')}</div>
-                        <div style="font-size:0.79rem; color:#475569; min-height:3.6rem; line-height:1.4;">{sc['description']}</div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                if st.button(f"Run Scenario {idx + 1}", key=f"run_sc_{key}", use_container_width=True):
-                    triggered_scenario = key
+                with st.container(border=True):
+                    st.markdown(f"**{label}**")
+                    st.markdown(pill(badge, "primary"), unsafe_allow_html=True)
+                    st.markdown(
+                        f'<p class="edu-card-copy">{description}</p>',
+                        unsafe_allow_html=True,
+                    )
+                    if st.button(f"Run scenario {idx + 1}", key=f"run_sc_{key}", use_container_width=True):
+                        triggered_scenario = key
 
-    left_col, right_col = st.columns([1.25, 1.0], gap="large")
+    left_col, right_col = st.columns([1.85, 1.0], gap="large")
 
     with left_col:
         hdr_l, hdr_r = st.columns([2.5, 1.1])
         with hdr_l:
-            st.markdown("#### Student Conversation")
+            st.markdown("#### Student conversation")
         with hdr_r:
-            if st.button("New Thread", key="reset_chat_btn", use_container_width=True):
+            if st.button("New thread", key="reset_chat_btn", use_container_width=True):
                 st.session_state["chat_messages"] = []
                 st.session_state["chat_is_scenario_thread"] = False
                 st.session_state.pop("custom_thread_notice", None)
@@ -94,12 +105,13 @@ def render_support_assistant(
         if st.session_state.get("custom_thread_notice"):
             st.caption(st.session_state["custom_thread_notice"])
 
-        chat_container = st.container(height=400, border=True)
+        chat_container = st.container(height=420, border=True)
         with chat_container:
             if not st.session_state["chat_messages"]:
                 st.info(
-                    "Select one of the **6 demonstration scenarios** above or type any student question below "
-                    "(e.g., *'I forgot my password'*, *'My lecture video keeps buffering'*, or *'My email is alex@school.edu, can you change my midterm grade?'*)."
+                    "Choose a sample question above, or type your own below. "
+                    "Examples: I forgot my password. My lecture video keeps buffering. "
+                    "My email is alex@school.edu, can you change my midterm grade?"
                 )
             else:
                 for msg in st.session_state["chat_messages"]:
@@ -108,11 +120,13 @@ def render_support_assistant(
                         st.markdown(msg["content"])
                         if role == "assistant" and msg.get("meta_html"):
                             st.markdown(msg["meta_html"], unsafe_allow_html=True)
+                        if role == "assistant" and msg.get("staff_notice"):
+                            st.success(msg["staff_notice"])
 
         if not config.is_live_allowed:
             st.caption(
-                "Custom questions run in a fresh chat using live Hybrid RAG retrieval, automatic PII masking, and safety guardrails "
-                "(template replies only; semantic rubric scoring requires a live Claude API key)."
+                "Custom questions still search the knowledge base and hide personal details. "
+                "They use rule-based replies, and writing quality is not scored without a live AI key."
             )
 
         with st.form("student_query_input_form", clear_on_submit=True):
@@ -120,25 +134,22 @@ def render_support_assistant(
             with in_col:
                 user_query = st.text_input(
                     "Ask a student support question",
-                    placeholder="Type a custom student question (emails, phone numbers, and student IDs are auto-masked)...",
+                    placeholder="Type a student question. Emails, phone numbers, and student IDs are hidden automatically.",
                     label_visibility="collapsed",
                 )
             with btn_col:
                 send_clicked = st.form_submit_button("Send", type="primary", use_container_width=True)
 
-        # Execute either a clicked scenario or typed message
         active_query: str | None = None
         active_scenario_key: str | None = None
         if triggered_scenario:
             active_query = scenarios[triggered_scenario]["student_query"]
             active_scenario_key = triggered_scenario
-            # Start a fresh thread when launching a standalone scenario for crisp demos
             st.session_state["chat_messages"] = []
             st.session_state["chat_is_scenario_thread"] = True
             st.session_state.pop("custom_thread_notice", None)
         elif send_clicked and user_query and user_query.strip():
             active_query = user_query.strip()
-            # Start a clean chat when switching from a preconfigured sample scenario to a typed question
             if st.session_state.get("chat_is_scenario_thread"):
                 st.session_state["chat_messages"] = []
                 st.session_state["chat_is_scenario_thread"] = False
@@ -163,47 +174,49 @@ def render_support_assistant(
                 outcome_text, outcome_tone = evaluation_outcome_label(ev)
                 meta_badges = (
                     execution_source_pill(inter.execution_source)
-                    + pill(f"Intent: {format_intent_label(inter.intent)}", "neutral")
                     + pii_redacted_pill(inter.pii_redacted)
-                    + (pill("Escalated (Simulated Ticket)", "warning") if inter.escalated else pill("Self-Service / Guided", "success"))
+                    + (pill("Sent to a person", "warning") if inter.escalated else pill("Answered in chat", "success"))
                     + pill(
-                        f"Rubric v{ev.rubric_version}: {ev.overall_score:.0f}/100 ({outcome_text})"
+                        f"{ev.overall_score:.0f}/100 · {outcome_text}"
                         if ev.overall_score is not None
-                        else f"Rubric v{ev.rubric_version}: {outcome_text}",
+                        else outcome_text,
                         outcome_tone,
                     )
                 )
-                # Display the PII-masked student query in the chat transcript
+                staff_notice = ""
+                if inter.ticket and inter.ticket.priority == "urgent":
+                    staff_notice = "Staff have been notified."
+                elif inter.ticket:
+                    staff_notice = "A support specialist will review this case."
                 st.session_state["chat_messages"].append(
                     {"role": "student", "content": inter.student_query}
                 )
                 st.session_state["chat_messages"].append(
                     {
                         "role": "assistant",
-                        "content": inter.response_text,
+                        "content": student_facing_text(inter.response_text),
                         "meta_html": meta_badges,
+                        "staff_notice": staff_notice,
                     }
                 )
                 st.session_state["latest_interaction_id"] = inter.interaction_id
                 st.session_state["latest_eval_id"] = ev.evaluation_id
+                st.session_state["scroll_to_result"] = True
                 st.rerun()
             except Exception as exc:  # noqa: BLE001
                 st.error(f"Unable to process inquiry safely: {exc}")
 
     with right_col:
-        st.markdown("#### Quality & Grounding Inspector")
+        st.markdown('<div id="support-result"></div>', unsafe_allow_html=True)
+        st.markdown("#### Answer review")
         latest_id = st.session_state.get("latest_interaction_id")
         if not latest_id:
             st.markdown(
                 """
                 <div class="edu-card">
-                    <strong>No turn inspected yet</strong>
-                    <p style="font-size:0.86rem; color:#475569; margin:0.35rem 0 0 0;">
-                        Run any scenario or send a student message on the left to inspect:
-                        <br/>• Execution provenance &amp; intent classification
-                        <br/>• Deterministic Stage A policy &amp; citation/quote verification
-                        <br/>• Rubric criterion scores &amp; pass/fail outcome
-                        <br/>• Simulated escalation ticket details (when triggered)
+                    <strong>No answer yet</strong>
+                    <p class="edu-card-copy">
+                        Run a sample question or send a message to see the score, sources, and whether a person needs to follow up.
                     </p>
                 </div>
                 """,
@@ -215,25 +228,41 @@ def render_support_assistant(
             if inter and ev:
                 st.markdown(
                     execution_source_pill(inter.execution_source)
-                    + pill(f"Intent: {format_intent_label(inter.intent)}", "info")
                     + pii_redacted_pill(inter.pii_redacted),
                     unsafe_allow_html=True,
                 )
-                if inter.provenance_note:
-                    st.caption(f"Response provenance: {format_explanation_text(inter.provenance_note)}")
-                if inter.replayed_historical_cost_usd or inter.replayed_historical_latency_ms:
-                    st.caption(
-                        f"Recorded responder execution (historical, not incurred now): {inter.replayed_historical_latency_ms:,} ms · "
-                        f"calculated ${inter.replayed_historical_cost_usd:.4f}. This session: ${inter.estimated_cost_usd:.4f}, "
-                        f"{inter.latency_ms:,} ms local replay."
-                    )
                 if inter.ticket:
                     render_ticket_card(inter.ticket)
 
-                render_evaluation_card(ev, compact=False)
+                render_evaluation_card(ev, compact=False, escalation_reasons=inter.escalation_reasons)
 
                 with st.expander(
-                    f"Knowledge Source Snapshots & Citation Validation ({len(inter.source_snapshots)})",
+                    f"Sources used ({len(inter.source_snapshots)})",
                     expanded=True,
                 ):
-                    render_source_snapshots(inter.source_snapshots, evaluation=ev)
+                    render_source_snapshots(
+                        inter.source_snapshots,
+                        evaluation=ev,
+                        article_lookup=_article_lookup(store),
+                    )
+
+                extra = []
+                if inter.model_name:
+                    extra.append(f"Responder model: {inter.model_name}")
+                render_technical_details(
+                    evaluation=ev,
+                    intent=inter.intent,
+                    session_id=st.session_state.get("session_id"),
+                    extra_lines=extra,
+                )
+
+        if st.session_state.pop("scroll_to_result", False):
+            components.html(
+                """
+                <script>
+                const target = window.parent.document.getElementById("support-result");
+                if (target) { target.scrollIntoView({behavior: "smooth", block: "start"}); }
+                </script>
+                """,
+                height=0,
+            )

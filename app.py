@@ -108,25 +108,28 @@ def main() -> None:
         mode_color = "#10B981" if config.is_live_allowed else "#60A5FA"
         mode_text = "Live Claude API (Opt-In)" if config.is_live_allowed else "Public Demo (No Paid API)"
         retrieval_label = {
-            "hybrid": "Hybrid RAG (Qdrant + BM25 RRF)",
-            "vector": "Vector RAG (Qdrant)",
-            "lexical": "Lexical BM25",
+            "hybrid": "Hybrid search",
+            "vector": "Meaning-based search",
+            "lexical": "Keyword search",
         }.get(config.retrieval_mode, config.retrieval_mode)
         st.markdown(
             f"""
-            <div style="font-size:0.78rem; line-height:1.5;">
-                <div style="color:#94A3B8; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Execution Mode</div>
+            <div style="font-size:0.82rem; line-height:1.5;">
+                <div style="color:#94A3B8; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Demo mode</div>
                 <div style="color:{mode_color}; font-weight:600;">● {mode_text}</div>
-                <div style="color:#94A3B8; margin-top:0.55rem; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Retrieval Engine</div>
-                <div style="color:#CBD5E1;">{retrieval_label}</div>
-                <div style="color:#94A3B8; margin-top:0.55rem; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Workspace Privacy</div>
-                <div style="color:#CBD5E1;">Isolated per visitor · PII auto-masked</div>
-                <div style="color:#94A3B8; margin-top:0.55rem; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Active Rubric</div>
-                <div style="color:#CBD5E1;">v{store.get_active_rubric().version} (Pass ≥ {store.get_active_rubric().passing_threshold:.0f})</div>
+                <div style="color:#94A3B8; margin-top:0.55rem; text-transform:uppercase; font-weight:600; font-size:0.7rem;">Workspace</div>
+                <div style="color:#CBD5E1;">Private to this visitor · personal details hidden</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
+        with st.expander("Technical details", expanded=False):
+            st.caption(f"Session ID: {st.session_state.get('session_id', '')}")
+            st.caption(f"Retrieval: {retrieval_label}")
+            st.caption(
+                f"Active rubric: v{store.get_active_rubric().version} "
+                f"(pass at {store.get_active_rubric().passing_threshold:.0f} or higher)"
+            )
 
         st.write("")
         if st.button("Reset Demo Session", use_container_width=True):
@@ -151,7 +154,7 @@ def main() -> None:
         st.markdown(
             """
             <div style="font-size:0.72rem; color:#64748B; margin-top:0.6rem; line-height:1.4;">
-                Portfolio demo using fictional Northstar Learning policies &amp; synthetic data only.
+                Portfolio demo using fictional Northstar Online Learning policies and synthetic data only.
             </div>
             """,
             unsafe_allow_html=True,
