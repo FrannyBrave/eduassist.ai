@@ -268,6 +268,62 @@ div[data-baseweb="select"] span {
     font-size: 0.9rem;
 }
 
+/* Helper text: keep captions readable for non-technical reviewers */
+[data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] p,
+.stCaption {
+    color: #334155 !important;
+    font-size: 0.92rem !important;
+    line-height: 1.5 !important;
+}
+
+.edu-card .edu-card-copy,
+div[data-testid="stVerticalBlockBorderWrapper"] .edu-card-copy {
+    font-size: 0.92rem;
+    color: #334155;
+    line-height: 1.5;
+    margin: 0.35rem 0 0.75rem 0;
+    min-height: 4.4rem;
+}
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    height: 100%;
+}
+
+.edu-table-wrap {
+    overflow-x: auto;
+    margin: 0.35rem 0 1rem 0;
+}
+.edu-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+.edu-table th,
+.edu-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 0.55rem 0.7rem;
+    border-bottom: 1px solid #E2E8F0;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+    color: #0F172A;
+}
+.edu-table th {
+    white-space: nowrap;
+}
+.edu-table th {
+    background: #F8FAFC;
+    color: #334155;
+    font-weight: 600;
+}
+
 /* Primary button refinement */
 div.stButton > button[kind="primary"] {
     background-color: #1B365D;
